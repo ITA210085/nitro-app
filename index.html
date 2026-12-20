@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nitro — Assistente Desktop</title>
-  <meta name="description" content="Nitro: assistente desktop locale per Windows e macOS con overlay vocale, gestione finestre, monitor CPU/RAM, sintesi vocale, OCR, generazione 3D/STL e Ollama." />
+  <meta name="description" content="Nitro: assistente desktop locale per Windows e macOS con overlay vocale, gestione finestre, monitor CPU/RAM, sintesi vocale, OCR, disegno 3D e Ollama." />
   <link rel="icon" type="image/x-icon" href="nitro.ico" />
   <link rel="shortcut icon" type="image/x-icon" href="nitro.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -236,21 +236,21 @@
     }
     .feature-tabs {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
       gap: 10px;
       margin-bottom: 22px;
     }
     .feature-tab {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 13px 15px;
+      gap: 9px;
+      padding: 12px 14px;
       border-radius: 12px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--muted);
       font-family: inherit;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 600;
       text-align: left;
       cursor: pointer;
@@ -268,7 +268,7 @@
       box-shadow: 0 6px 20px rgba(99, 102, 241, 0.15);
     }
     .feature-tab .icon {
-      font-size: 1.15rem;
+      font-size: 1.1rem;
     }
     .feature-panel {
       display: none;
@@ -283,6 +283,9 @@
     }
     .feature-panel.active {
       display: grid;
+    }
+    .feature-panel.panel-3d-layout.active {
+      grid-template-columns: 1fr 1.2fr;
     }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(4px); }
@@ -384,91 +387,84 @@
       border-radius: 999px;
       background: linear-gradient(90deg, #6366f1, #10b981);
     }
-    /* Generazione 3D & OpenSCAD */
-    .grid-3d {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 18px;
-      margin-bottom: 18px;
-    }
-    .card-3d {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px;
+    /* Viewer 3D interattivo */
+    .viewer3d-controls {
       display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 16px;
+      flex-wrap: wrap;
+      gap: 7px;
     }
-    .pill-3d {
-      display: inline-block;
-      width: fit-content;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 600;
-      background: var(--accent-soft);
-      border: 1px solid rgba(99, 102, 241, 0.35);
-      color: #c7d2fe;
-      margin-bottom: 10px;
-    }
-    .pill-stl {
-      background: rgba(16, 185, 129, 0.14);
-      border: 1px solid rgba(16, 185, 129, 0.32);
-      color: #6ee7b7;
-    }
-    .card-3d h3 {
-      font-size: 1.18rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-      letter-spacing: -0.02em;
-    }
-    .card-3d p {
-      color: var(--muted);
-      font-size: 0.93rem;
-    }
-    .example-3d {
+    .v3d-btn {
       background: #090b10;
+      color: var(--muted);
       border: 1px solid var(--border-strong);
-      border-left: 3px solid var(--accent);
-      border-radius: 10px;
-      padding: 12px 14px;
-      font-size: 0.86rem;
-      color: #e5e7eb;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
     }
-    .example-3d.stl {
-      border-left-color: var(--success);
+    .v3d-btn:hover {
+      color: var(--text);
+      border-color: rgba(255, 255, 255, 0.28);
     }
-    .example-3d code,
-    .setup-3d code,
-    .info-card code,
-    .bullet-list code {
-      font-family: "JetBrains Mono", monospace;
-      font-size: 0.85em;
-      color: #a5b4fc;
-      background: rgba(99, 102, 241, 0.1);
-      padding: 1px 5px;
-      border-radius: 5px;
+    .v3d-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(99, 102, 241, 0.6);
+      color: #ffffff;
     }
-    .setup-3d {
-      background: var(--surface);
+    .v3d-stage {
+      position: relative;
+      width: 100%;
+      height: 300px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #192033 0%, #090b10 100%);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px;
+      cursor: grab;
     }
-    .setup-3d h3 {
-      font-size: 1.08rem;
-      font-weight: 700;
-      margin-bottom: 12px;
+    .v3d-stage:active {
+      cursor: grabbing;
     }
-    .setup-3d a {
-      color: #a5b4fc;
-      text-decoration: none;
-      font-weight: 500;
+    .v3d-stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
-    .setup-3d a:hover {
-      text-decoration: underline;
+    .v3d-hint {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(9, 11, 16, 0.72);
+      border: 1px solid var(--border);
+      font-size: 0.74rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .v3d-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .v3d-toggles {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .v3d-prompt {
+      margin-top: 14px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.8rem;
+      color: #c7d2fe;
+      background: #090b10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
     }
     /* Changelog / Ollama card */
     .info-grid {
@@ -723,7 +719,8 @@
       color: var(--text);
     }
     @media (max-width: 760px) {
-      .feature-panel.active {
+      .feature-panel.active,
+      .feature-panel.panel-3d-layout.active {
         grid-template-columns: 1fr;
       }
       .setup-box {
@@ -734,6 +731,9 @@
       }
       .btn {
         width: 100%;
+      }
+      .v3d-stage {
+        height: 260px;
       }
     }
   </style>
@@ -747,7 +747,6 @@
       </a>
       <nav class="nav-links">
         <a href="#funzionalita">Funzionalità</a>
-        <a href="#generazione-3d">3D & STL</a>
         <a href="#ollama">Ollama</a>
         <a href="#installazione">Installazione</a>
         <a href="#faq">Aiuto</a>
@@ -755,6 +754,7 @@
       </nav>
     </div>
   </header>
+
   <main class="container">
     <!-- Hero -->
     <section class="hero">
@@ -767,7 +767,7 @@
       </div>
       <h1>Il tuo assistente desktop,<br />semplice e locale.</h1>
       <p class="subtitle">
-        Nitro include un overlay in sovrimpressione con comandi vocali e testuali, gestisce le finestre del tuo computer, monitora CPU e RAM, legge i testi ad alta voce, estrae testo dalle immagini con OCR e genera modelli 3D e file STL — tutto direttamente sul tuo dispositivo.
+        Nitro include un overlay in sovrimpressione con comandi vocali e testuali, gestisce le finestre del tuo computer, monitora CPU e RAM, legge i testi ad alta voce, genera disegni 3D ed estrae testo dalle immagini con OCR — tutto direttamente sul tuo dispositivo.
       </p>
       <div class="download-group">
         <a class="btn btn-primary" href="https://github.com/ITA210085/nitro-app/releases/latest/download/Nitro.exe">
@@ -788,7 +788,7 @@
     <section id="funzionalita">
       <div class="section-header">
         <h2>Esplora tutto ciò che Nitro può fare</h2>
-        <p>Clicca sulle schede qui sotto per vedere ogni funzione principale dell'agente desktop.</p>
+        <p>Clicca sulle schede qui sotto per vedere ogni funzione principale dell'agente desktop, inclusa l'anteprima 3D interattiva.</p>
       </div>
       <div class="showcase">
         <div class="feature-tabs" role="tablist" aria-label="Funzionalità di Nitro">
@@ -807,7 +807,11 @@
           <button class="feature-tab" type="button" data-tab="ocr">
             <span class="icon">🔍</span> OCR intelligente
           </button>
+          <button class="feature-tab" type="button" data-tab="treed">
+            <span class="icon">🧊</span> Disegno 3D
+          </button>
         </div>
+
         <!-- Tab 0: Overlay & Input -->
         <div class="feature-panel active" id="tab-overlay">
           <div class="panel-text">
@@ -832,6 +836,7 @@
             <div class="demo-box" style="color:#6ee7b7;">● Rispondo… (overlay attivo)</div>
           </div>
         </div>
+
         <!-- Tab 1: Finestre -->
         <div class="feature-panel" id="tab-finestre">
           <div class="panel-text">
@@ -857,6 +862,7 @@
             <div class="demo-box" style="color:#6ee7b7;">✓ Finestra selezionata e gestita con successo.</div>
           </div>
         </div>
+
         <!-- Tab 2: Monitor CPU/RAM -->
         <div class="feature-panel" id="tab-monitor">
           <div class="panel-text">
@@ -886,6 +892,7 @@
             <div class="demo-box" style="color:#c7d2fe;">ℹ Sistema fluido — esempio illustrativo</div>
           </div>
         </div>
+
         <!-- Tab 3: Sintesi vocale -->
         <div class="feature-panel" id="tab-voce">
           <div class="panel-text">
@@ -909,6 +916,7 @@
             <div class="demo-box" style="color:#6ee7b7;">🔊 Audio attivo (altoparlanti di sistema)</div>
           </div>
         </div>
+
         <!-- Tab 4: OCR -->
         <div class="feature-panel" id="tab-ocr">
           <div class="panel-text">
@@ -932,78 +940,48 @@
             <div class="demo-box" style="color:#6ee7b7;">✓ Riconoscimento testo completato</div>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Sezione Generazione 3D & OpenSCAD (STL) -->
-    <section id="generazione-3d">
-      <div class="section-header">
-        <h2>Generazione 3D & Esportazione STL</h2>
-        <p>Nitro trasforma le tue descrizioni in modelli 3D leggeri senza appesantire la scheda video: puoi ruotarli subito nel browser oppure compilarli in veri file <code>.stl</code> con OpenSCAD.</p>
-      </div>
-      <div class="grid-3d">
-        <div class="card-3d">
-          <div>
-            <span class="pill-3d">Anteprima interattiva</span>
-            <h3>Modelli 3D con Three.js</h3>
-            <p>Quando chiedi un disegno 3D, Nitro genera un singolo file HTML completo con <strong>Three.js</strong> e controlli mouse (<code>OrbitControls</code>), poi lo apre automaticamente nel browser.</p>
-          </div>
-          <div class="example-3d">
-            <strong>Esempio di comando:</strong><br />
-            <code>"Disegna in 3D una barca a vela"</code>
-          </div>
-        </div>
-        <div class="card-3d">
-          <div>
-            <span class="pill-3d pill-stl">Stampa 3D & CAD</span>
-            <h3>Esportazione .STL con OpenSCAD</h3>
-            <p>Se ti serve un file solido per stampa 3D o software CAD, Nitro scrive lo script parametrico <code>.scad</code> usando primitive geometriche e lancia <strong>OpenSCAD</strong> in background per esportare un file binario <code>.stl</code>.</p>
-          </div>
-          <div class="example-3d stl">
-            <strong>Esempio di comando:</strong><br />
-            <code>"Crea un file STL di una barca a vela"</code>
-          </div>
-        </div>
-      </div>
-      <div class="setup-3d">
-        <h3>Come attivare i file .STL (OpenSCAD obbligatorio)</h3>
-        <div class="callout callout-warn" style="margin-bottom: 18px;">
-          <strong>Importante:</strong> per creare modelli in formato <code>.stl</code> è <strong>obbligatorio installare OpenSCAD</strong> sul computer. Se non è installato, Nitro non riesce a compilare il file solido e l'esportazione <code>.stl</code> non funziona.<br />
-          <em>(L'anteprima interattiva 3D con Three.js nel browser funziona invece subito, anche senza OpenSCAD.)</em>
-        </div>
-
-        <div class="grid-3d" style="margin-bottom: 16px;">
-          <div style="background: #090b10; border: 1px solid var(--border); border-radius: 12px; padding: 18px;">
-            <h4 style="margin-bottom: 10px; font-size: 1rem;">Installazione su Windows</h4>
-            <ul class="bullet-list" style="margin-bottom: 12px;">
-              <li><span class="check">1.</span><span><strong>Metodo veloce:</strong> apri il Terminale di Windows (<code>cmd</code> o PowerShell) e incolla questo comando:</span></li>
+        <!-- Tab 5: Disegno 3D interattivo -->
+        <div class="feature-panel panel-3d-layout" id="tab-treed">
+          <div class="panel-text">
+            <h3>Disegno 3D interattivo e STL</h3>
+            <p>Chiedi a Nitro di generare un modello 3D: può aprirlo subito nel browser con Three.js oppure esportarlo in formato <strong>.stl</strong> tramite OpenSCAD per la stampa 3D.</p>
+            <ul class="bullet-list">
+              <li><span class="check">✓</span><span>Esplora i modelli ruotando con il mouse o il dito e usando lo zoom</span></li>
+              <li><span class="check">✓</span><span>Passa tra anteprima solida e vista <strong>wireframe</strong> in un clic</span></li>
+              <li><span class="check">✓</span><span>Generazione rapida con comandi vocali o testuali direttamente da Nitro</span></li>
             </ul>
-            <div class="code-row" style="margin-bottom: 12px;">
-              <code id="cmd-openscad-win">winget install -e --id OpenSCAD.OpenSCAD</code>
-              <button class="copy-btn" type="button" data-target="cmd-openscad-win">Copia</button>
+            <div class="v3d-prompt" id="v3d-prompt-box">
+              <strong>Comando di esempio:</strong><br />
+              "Nitro, crea un modello 3D di un ingranaggio"
             </div>
-            <p style="font-size: 0.86rem; color: var(--muted);">
-              <strong>In alternativa:</strong> scarica l'installer <code>.exe</code> (64-bit) da <a href="https://openscad.org/downloads.html" target="_blank" rel="noopener">openscad.org/downloads.html</a> e completalo normalmente.
-            </p>
           </div>
+          <div class="panel-demo">
+            <div class="demo-topbar">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <span id="v3d-label">nitro / 3d — ingranaggio</span>
+            </div>
 
-          <div style="background: #090b10; border: 1px solid var(--border); border-radius: 12px; padding: 18px;">
-            <h4 style="margin-bottom: 10px; font-size: 1rem;">Installazione su macOS</h4>
-            <ul class="bullet-list" style="margin-bottom: 12px;">
-              <li><span class="check">1.</span><span><strong>Metodo classico:</strong> scarica il pacchetto <code>.dmg</code> (Universal per Intel e Apple Silicon, macOS 12+) da <a href="https://openscad.org/downloads.html" target="_blank" rel="noopener">openscad.org/downloads.html</a>, aprilo e trascina <strong>OpenSCAD</strong> in <strong>Applicazioni</strong>.</span></li>
-              <li><span class="check">2.</span><span><strong>Oppure con Homebrew</strong> dal Terminale:</span></li>
-            </ul>
-            <div class="code-row">
-              <code id="cmd-openscad-mac">brew install --cask openscad@snapshot</code>
-              <button class="copy-btn" type="button" data-target="cmd-openscad-mac">Copia</button>
+            <div class="viewer3d-controls" aria-label="Esempi di modelli 3D">
+              <button class="v3d-btn active" type="button" data-model="gear">⚙️ Ingranaggio</button>
+              <button class="v3d-btn" type="button" data-model="bracket">📐 Staffa a L</button>
+              <button class="v3d-btn" type="button" data-model="house">🏠 Casetta</button>
+              <button class="v3d-btn" type="button" data-model="rocket">🚀 Razzo</button>
+            </div>
+
+            <div class="v3d-stage" id="v3d-stage">
+              <div class="v3d-hint">Trascina per ruotare · Rotella per zoom</div>
+            </div>
+
+            <div class="v3d-actions">
+              <div class="v3d-toggles">
+                <button class="v3d-btn active" type="button" id="v3d-autorotate">↻ Auto-rotazione</button>
+                <button class="v3d-btn" type="button" id="v3d-wireframe">▦ Wireframe</button>
+              </div>
+              <button class="v3d-btn" type="button" id="v3d-reset">Reset vista</button>
             </div>
           </div>
         </div>
-
-        <ul class="bullet-list">
-          <li><span class="check">✓</span><span><strong>Dove trovi i file generati:</strong> tutti i modelli <code>.html</code>, <code>.scad</code> e <code>.stl</code> vengono salvati automaticamente in <code>%APPDATA%\Nitro\modelli_3d</code> (Windows) o <code>~/.nitro/modelli_3d</code> (macOS).</span></li>
-          <li><span class="check">✓</span><span><strong>Nota dopo l'installazione:</strong> se avevi già Nitro aperto mentre installavi OpenSCAD, chiudilo e riavvialo in modo che rilevi subito il programma.</span></li>
-        </ul>
       </div>
     </section>
 
@@ -1049,6 +1027,7 @@
           <button class="os-tab active" type="button" data-os="windows">Windows</button>
           <button class="os-tab" type="button" data-os="macos">macOS</button>
         </div>
+
         <!-- Guida Windows -->
         <div class="os-guide active" id="os-windows">
           <div class="step">
@@ -1108,6 +1087,7 @@
             </div>
           </div>
         </div>
+
         <!-- Guida macOS -->
         <div class="os-guide" id="os-macos">
           <div class="step">
@@ -1168,6 +1148,7 @@
           </div>
         </div>
       </div>
+
       <!-- Risoluzione problemi -->
       <div id="faq" class="faq-list">
         <details>
@@ -1185,6 +1166,7 @@
       </div>
     </section>
   </main>
+
   <footer class="container">
     <div class="footer-brand">
       <img src="nitro.ico" alt="Logo Nitro" />
@@ -1192,6 +1174,11 @@
     </div>
     <a href="https://github.com/ITA210085/nitro-app" target="_blank" rel="noopener">ITA210085/nitro-app</a>
   </footer>
+
+  <!-- Three.js r128 + OrbitControls classici -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
   <script>
     // Schede interattive funzionalità
     const featureTabs = document.querySelectorAll(".feature-tab");
@@ -1200,8 +1187,289 @@
       finestre: document.getElementById("tab-finestre"),
       monitor: document.getElementById("tab-monitor"),
       voce: document.getElementById("tab-voce"),
-      ocr: document.getElementById("tab-ocr")
+      ocr: document.getElementById("tab-ocr"),
+      treed: document.getElementById("tab-treed")
     };
+
+    // --- Viewer 3D interattivo (Three.js r128) ---
+    let v3dInitialized = false;
+    let v3dRenderer, v3dScene, v3dCamera, v3dControls, v3dCurrentGroup;
+    let v3dWireframe = false;
+    let v3dAutoRotate = true;
+
+    const v3dMeta = {
+      gear: {
+        label: "nitro / 3d — ingranaggio",
+        prompt: '"Nitro, crea un modello 3D di un ingranaggio"'
+      },
+      bracket: {
+        label: "nitro / 3d — staffa a L",
+        prompt: '"Nitro, crea un file STL di una staffa a L con fori"'
+      },
+      house: {
+        label: "nitro / 3d — casetta",
+        prompt: '"Nitro, disegna in 3D una casetta con tetto rosso"'
+      },
+      rocket: {
+        label: "nitro / 3d — razzo",
+        prompt: '"Nitro, crea un modello 3D di un razzo spaziale"'
+      }
+    };
+
+    function applyWireframe(group, enabled) {
+      if (!group) return;
+      group.traverse((child) => {
+        if (child.isMesh && child.material) {
+          child.material.wireframe = enabled;
+        }
+      });
+    }
+
+    function buildGearModel() {
+      const group = new THREE.Group();
+      const shape = new THREE.Shape();
+      const teeth = 12;
+      const outerR = 1.65;
+      const innerR = 1.32;
+      const holeR = 0.52;
+
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i / teeth) * Math.PI * 2;
+        const a1 = a0 + (Math.PI * 2) / (teeth * 4);
+        const a2 = a0 + (Math.PI * 2) / (teeth * 2.1);
+        const a3 = a0 + (Math.PI * 2) / (teeth * 1.3);
+        if (i === 0) shape.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        else shape.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        shape.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+        shape.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+        shape.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+      }
+      shape.closePath();
+
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, holeR, 0, Math.PI * 2, true);
+      shape.holes.push(hole);
+
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.55,
+        bevelEnabled: true,
+        bevelThickness: 0.05,
+        bevelSize: 0.04,
+        bevelSegments: 2
+      });
+      geom.center();
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x6366f1,
+        metalness: 0.55,
+        roughness: 0.28
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.rotation.x = -Math.PI / 5;
+      group.add(mesh);
+      return group;
+    }
+
+    function buildBracketModel() {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        metalness: 0.35,
+        roughness: 0.35
+      });
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.32, 1.5), mat);
+      base.position.set(0, -0.75, 0);
+      group.add(base);
+
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.9, 1.5), mat);
+      wall.position.set(-1.04, 0.04, 0);
+      group.add(wall);
+
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.16), mat);
+      rib.position.set(-0.62, -0.32, 0);
+      rib.rotation.z = Math.PI / 4;
+      group.add(rib);
+
+      const boltMat = new THREE.MeshStandardMaterial({
+        color: 0x0b0f19,
+        metalness: 0.2,
+        roughness: 0.8
+      });
+      [-0.45, 0.45].forEach((z) => {
+        const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.36, 20), boltMat);
+        hole.position.set(0.55, -0.75, z);
+        group.add(hole);
+      });
+      return group;
+    }
+
+    function buildHouseModel() {
+      const group = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.65 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+      const doorMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+      const winMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.4,
+        roughness: 0.2
+      });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.25, 1.7), wallMat);
+      body.position.y = -0.25;
+      group.add(body);
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.68, 1.05, 4), roofMat);
+      roof.position.y = 0.88;
+      roof.rotation.y = Math.PI / 4;
+      group.add(roof);
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.62, 0.08), doorMat);
+      door.position.set(0, -0.56, 0.86);
+      group.add(door);
+
+      [-0.56, 0.56].forEach((x) => {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.08), winMat);
+        win.position.set(x, -0.1, 0.86);
+        group.add(win);
+      });
+
+      const chimney = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.65, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.7 })
+      );
+      chimney.position.set(0.55, 0.95, -0.35);
+      group.add(chimney);
+      return group;
+    }
+
+    function buildRocketModel() {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf3f4f6, metalness: 0.3, roughness: 0.3 });
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.2, roughness: 0.4 });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.35,
+        metalness: 0.6,
+        roughness: 0.15
+      });
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 1.8, 28), bodyMat);
+      body.position.y = -0.05;
+      group.add(body);
+
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.85, 28), redMat);
+      nose.position.y = 1.27;
+      group.add(nose);
+
+      const win = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 20), glassMat);
+      win.position.set(0, 0.3, 0.38);
+      group.add(win);
+
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 0.48), redMat);
+        fin.position.set(Math.sin(ang) * 0.58, -0.68, Math.cos(ang) * 0.58);
+        fin.rotation.y = ang;
+        group.add(fin);
+      }
+
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.65, 20),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+      );
+      flame.rotation.x = Math.PI;
+      flame.position.y = -1.28;
+      group.add(flame);
+      return group;
+    }
+
+    function set3DModel(name) {
+      if (!v3dScene) return;
+      if (v3dCurrentGroup) {
+        v3dScene.remove(v3dCurrentGroup);
+      }
+      if (name === "bracket") v3dCurrentGroup = buildBracketModel();
+      else if (name === "house") v3dCurrentGroup = buildHouseModel();
+      else if (name === "rocket") v3dCurrentGroup = buildRocketModel();
+      else v3dCurrentGroup = buildGearModel();
+
+      applyWireframe(v3dCurrentGroup, v3dWireframe);
+      v3dScene.add(v3dCurrentGroup);
+
+      const meta = v3dMeta[name] || v3dMeta.gear;
+      const lbl = document.getElementById("v3d-label");
+      const pbox = document.getElementById("v3d-prompt-box");
+      if (lbl) lbl.textContent = meta.label;
+      if (pbox) pbox.innerHTML = `<strong>Comando di esempio:</strong><br />${meta.prompt}`;
+    }
+
+    function resize3DViewer() {
+      if (!v3dInitialized) return;
+      const stage = document.getElementById("v3d-stage");
+      if (!stage || stage.clientWidth === 0 || stage.clientHeight === 0) return;
+      v3dCamera.aspect = stage.clientWidth / stage.clientHeight;
+      v3dCamera.updateProjectionMatrix();
+      v3dRenderer.setSize(stage.clientWidth, stage.clientHeight);
+    }
+
+    function init3DViewer() {
+      if (v3dInitialized) {
+        resize3DViewer();
+        return;
+      }
+      const stage = document.getElementById("v3d-stage");
+      if (!stage || typeof THREE === "undefined") return;
+
+      const width = stage.clientWidth || 420;
+      const height = stage.clientHeight || 300;
+
+      v3dScene = new THREE.Scene();
+      v3dCamera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+      v3dCamera.position.set(3.2, 2.5, 3.8);
+
+      v3dRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      v3dRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      v3dRenderer.setSize(width, height);
+      stage.appendChild(v3dRenderer.domElement);
+
+      v3dControls = new THREE.OrbitControls(v3dCamera, v3dRenderer.domElement);
+      v3dControls.enableDamping = true;
+      v3dControls.dampingFactor = 0.06;
+      v3dControls.autoRotate = v3dAutoRotate;
+      v3dControls.autoRotateSpeed = 1.8;
+
+      v3dScene.add(new THREE.AmbientLight(0xffffff, 0.6));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      keyLight.position.set(5, 7, 5);
+      v3dScene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x818cf8, 0.45);
+      rimLight.position.set(-5, -3, -4);
+      v3dScene.add(rimLight);
+
+      const grid = new THREE.GridHelper(6, 12, 0x334155, 0x1e293b);
+      grid.position.y = -1.55;
+      v3dScene.add(grid);
+
+      set3DModel("gear");
+      v3dInitialized = true;
+
+      window.addEventListener("resize", resize3DViewer);
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (featurePanels.treed.classList.contains("active")) {
+          v3dControls.update();
+          v3dRenderer.render(v3dScene, v3dCamera);
+        }
+      }
+      animate();
+    }
+
+    // Eventi tab funzionalità
     featureTabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const key = tab.dataset.tab;
@@ -1210,8 +1478,53 @@
         Object.keys(featurePanels).forEach((k) => {
           featurePanels[k].classList.toggle("active", k === key);
         });
+        if (key === "treed") {
+          requestAnimationFrame(() => init3DViewer());
+        }
       });
     });
+
+    // Eventi pulsanti modelli 3D
+    document.querySelectorAll(".viewer3d-controls .v3d-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".viewer3d-controls .v3d-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        if (!v3dInitialized) init3DViewer();
+        set3DModel(btn.dataset.model);
+      });
+    });
+
+    // Auto-rotazione
+    const btnAutoRotate = document.getElementById("v3d-autorotate");
+    if (btnAutoRotate) {
+      btnAutoRotate.addEventListener("click", () => {
+        v3dAutoRotate = !v3dAutoRotate;
+        btnAutoRotate.classList.toggle("active", v3dAutoRotate);
+        if (v3dControls) v3dControls.autoRotate = v3dAutoRotate;
+      });
+    }
+
+    // Wireframe
+    const btnWireframe = document.getElementById("v3d-wireframe");
+    if (btnWireframe) {
+      btnWireframe.addEventListener("click", () => {
+        v3dWireframe = !v3dWireframe;
+        btnWireframe.classList.toggle("active", v3dWireframe);
+        applyWireframe(v3dCurrentGroup, v3dWireframe);
+      });
+    }
+
+    // Reset vista
+    const btnReset = document.getElementById("v3d-reset");
+    if (btnReset) {
+      btnReset.addEventListener("click", () => {
+        if (!v3dCamera || !v3dControls) return;
+        v3dCamera.position.set(3.2, 2.5, 3.8);
+        v3dControls.target.set(0, 0, 0);
+        v3dControls.update();
+      });
+    }
+
     // Tab guida installazione Windows / macOS
     const osTabs = document.querySelectorAll(".os-tab");
     const osGuides = {
@@ -1228,6 +1541,7 @@
         });
       });
     });
+
     // Pulsanti Copia
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
