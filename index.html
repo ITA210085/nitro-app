@@ -1086,6 +1086,25 @@
               </div>
             </div>
           </div>
+          <div class="step">
+            <div class="step-num">7</div>
+            <div class="step-body">
+              <h3>Installa OpenSCAD (opzionale, per i file 3D .stl)</h3>
+              <p>Se vuoi che Nitro generi ed esporti modelli 3D in formato <code>.stl</code>, installa <a href="https://openscad.org/downloads.html" target="_blank" rel="noopener">OpenSCAD dalla pagina ufficiale</a> oppure lancia questo comando nel Terminale di Windows:</p>
+              <div class="code-row">
+                <code id="win-openscad">winget install --id=OpenSCAD.OpenSCAD -e</code>
+                <button class="copy-btn" type="button" data-target="win-openscad">Copia</button>
+              </div>
+              <p style="margin-top:10px;">Per verificare che il terminale lo riconosca, chiudi e riapri il Terminale e lancia:</p>
+              <div class="code-row">
+                <code id="win-openscad-ver">openscad --version</code>
+                <button class="copy-btn" type="button" data-target="win-openscad-ver">Copia</button>
+              </div>
+              <div class="callout callout-info">
+                <strong>Se compare un errore:</strong> aggiungi la cartella di installazione di OpenSCAD nella variabile d'ambiente <strong>Path</strong> di Windows (Start → Impostazioni → Sistema → Variabili d'ambiente).
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Guida macOS -->
@@ -1146,6 +1165,22 @@
               </div>
             </div>
           </div>
+          <div class="step">
+            <div class="step-num">7</div>
+            <div class="step-body">
+              <h3>Installa OpenSCAD (opzionale, per i file 3D .stl)</h3>
+              <p>Scarica il pacchetto <strong>.dmg</strong> per macOS da <a href="https://openscad.org/downloads.html" target="_blank" rel="noopener">openscad.org/downloads.html</a> e trascina OpenSCAD nella cartella <strong>Applicazioni</strong>. Se usi Homebrew, puoi installarlo anche da Terminale:</p>
+              <div class="code-row">
+                <code id="mac-openscad">brew install openscad@snapshot</code>
+                <button class="copy-btn" type="button" data-target="mac-openscad">Copia</button>
+              </div>
+              <p style="margin-top:10px;">Per controllare che sia pronto, esegui:</p>
+              <div class="code-row">
+                <code id="mac-openscad-ver">/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD -v</code>
+                <button class="copy-btn" type="button" data-target="mac-openscad-ver">Copia</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1154,6 +1189,10 @@
         <details>
           <summary>Il terminale dice "ollama non è riconosciuto come comando"</summary>
           <p>Significa che il terminale era già aperto prima dell'installazione di Ollama. Chiudi completamente la finestra del terminale, riaprila e riprova a incollare il comando. Se non basta, riavvia il computer dopo aver installato Ollama.</p>
+        </details>
+        <details>
+          <summary>Il terminale dice "openscad non è riconosciuto come comando"</summary>
+          <p>Su <strong>Windows</strong>, chiudi e riapri il Terminale dopo l'installazione; se non basta, aggiungi la cartella di OpenSCAD alla variabile di sistema <code>Path</code> (Impostazioni → Sistema → Variabili d'ambiente). Su <strong>macOS</strong>, puoi avviarlo usando il percorso completo <code>/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD</code>.</p>
         </details>
         <details>
           <summary>Devo lasciare Ollama aperto mentre uso Nitro?</summary>
