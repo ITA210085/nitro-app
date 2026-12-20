@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nitro — Assistente Desktop</title>
+  <meta name="description" content="Nitro: assistente desktop locale per Windows e macOS con overlay vocale, gestione finestre, monitor CPU/RAM, sintesi vocale, OCR e Ollama." />
   <link rel="icon" type="image/x-icon" href="nitro.ico" />
   <link rel="shortcut icon" type="image/x-icon" href="nitro.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,17 +27,14 @@
       --warning: #f59e0b;
       --radius: 16px;
     }
-
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
     }
-
     html {
       scroll-behavior: smooth;
     }
-
     body {
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background-color: var(--bg);
@@ -47,13 +45,11 @@
       line-height: 1.6;
       min-height: 100vh;
     }
-
     .container {
       max-width: 1000px;
       margin: 0 auto;
       padding: 0 24px;
     }
-
     /* Header */
     header {
       border-bottom: 1px solid var(--border);
@@ -63,14 +59,12 @@
       top: 0;
       z-index: 30;
     }
-
     .nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
       height: 70px;
     }
-
     .brand {
       display: flex;
       align-items: center;
@@ -81,7 +75,6 @@
       text-decoration: none;
       color: var(--text);
     }
-
     .brand-logo {
       width: 34px;
       height: 34px;
@@ -91,13 +84,11 @@
       border: 1px solid var(--border-strong);
       padding: 3px;
     }
-
     .nav-links {
       display: flex;
       align-items: center;
       gap: 24px;
     }
-
     .nav-links a {
       color: var(--muted);
       text-decoration: none;
@@ -105,17 +96,14 @@
       font-weight: 500;
       transition: color 0.15s ease;
     }
-
     .nav-links a:hover {
       color: var(--text);
     }
-
     /* Hero */
     .hero {
       text-align: center;
       padding: 84px 0 60px;
     }
-
     .hero-logo-wrap {
       width: 78px;
       height: 78px;
@@ -127,13 +115,11 @@
       place-items: center;
       box-shadow: 0 18px 42px rgba(99, 102, 241, 0.22);
     }
-
     .hero-logo-wrap img {
       width: 52px;
       height: 52px;
       object-fit: contain;
     }
-
     .badge {
       display: inline-flex;
       align-items: center;
@@ -147,7 +133,6 @@
       font-weight: 500;
       margin-bottom: 20px;
     }
-
     .badge-dot {
       width: 7px;
       height: 7px;
@@ -155,7 +140,6 @@
       background: var(--success);
       box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
     }
-
     h1 {
       font-size: clamp(2.4rem, 5vw, 3.6rem);
       font-weight: 800;
@@ -166,14 +150,12 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-
     .subtitle {
-      max-width: 630px;
+      max-width: 650px;
       margin: 0 auto 36px;
       color: var(--muted);
       font-size: 1.08rem;
     }
-
     .download-group {
       display: flex;
       flex-wrap: wrap;
@@ -181,7 +163,6 @@
       gap: 14px;
       margin-bottom: 18px;
     }
-
     .btn {
       display: inline-flex;
       align-items: center;
@@ -195,70 +176,57 @@
       transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
       cursor: pointer;
     }
-
     .btn:active {
       transform: translateY(1px);
     }
-
     .btn-primary {
       background: var(--accent);
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 10px 28px rgba(99, 102, 241, 0.32);
     }
-
     .btn-primary:hover {
       background: var(--accent-hover);
       box-shadow: 0 14px 34px rgba(99, 102, 241, 0.44);
     }
-
     .btn-secondary {
       background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border-strong);
     }
-
     .btn-secondary:hover {
       background: var(--surface-hover);
       border-color: rgba(255, 255, 255, 0.26);
     }
-
     .download-meta {
       font-size: 0.85rem;
       color: var(--muted);
     }
-
     .download-meta a {
       color: #a5b4fc;
       text-decoration: none;
     }
-
     .download-meta a:hover {
       text-decoration: underline;
     }
-
     /* Sections */
     section {
       padding: 60px 0;
     }
-
     .section-header {
       margin-bottom: 28px;
     }
-
     .section-header h2 {
       font-size: 1.75rem;
       font-weight: 700;
       letter-spacing: -0.03em;
       margin-bottom: 8px;
     }
-
     .section-header p {
       color: var(--muted);
       font-size: 0.98rem;
       max-width: 720px;
     }
-
     /* Interactive Showcase Tabs */
     .showcase {
       background: var(--surface);
@@ -266,14 +234,12 @@
       border-radius: 22px;
       padding: 24px;
     }
-
     .feature-tabs {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
       gap: 10px;
       margin-bottom: 22px;
     }
-
     .feature-tab {
       display: flex;
       align-items: center;
@@ -290,24 +256,20 @@
       cursor: pointer;
       transition: all 0.18s ease;
     }
-
     .feature-tab:hover {
       color: var(--text);
       border-color: var(--border-strong);
       background: var(--surface-hover);
     }
-
     .feature-tab.active {
       color: #ffffff;
       background: var(--accent-soft);
       border-color: rgba(99, 102, 241, 0.55);
       box-shadow: 0 6px 20px rgba(99, 102, 241, 0.15);
     }
-
     .feature-tab .icon {
       font-size: 1.15rem;
     }
-
     .feature-panel {
       display: none;
       grid-template-columns: 1.1fr 0.9fr;
@@ -319,35 +281,29 @@
       padding: 26px;
       animation: fadeIn 0.22s ease;
     }
-
     .feature-panel.active {
       display: grid;
     }
-
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
     }
-
     .panel-text h3 {
       font-size: 1.35rem;
       font-weight: 700;
       margin-bottom: 10px;
       letter-spacing: -0.02em;
     }
-
     .panel-text p {
       color: var(--muted);
       font-size: 0.95rem;
       margin-bottom: 16px;
     }
-
     .bullet-list {
       list-style: none;
       display: grid;
       gap: 10px;
     }
-
     .bullet-list li {
       display: flex;
       align-items: flex-start;
@@ -355,13 +311,11 @@
       font-size: 0.92rem;
       color: #e5e7eb;
     }
-
     .bullet-list li span.check {
       color: var(--success);
       font-weight: 700;
       line-height: 1.4;
     }
-
     .panel-demo {
       background: var(--surface);
       border: 1px solid var(--border-strong);
@@ -372,7 +326,6 @@
       justify-content: space-between;
       gap: 14px;
     }
-
     .demo-topbar {
       display: flex;
       align-items: center;
@@ -383,12 +336,10 @@
       color: var(--muted);
       font-family: "JetBrains Mono", monospace;
     }
-
     .dots {
       display: flex;
       gap: 6px;
     }
-
     .dots i {
       width: 9px;
       height: 9px;
@@ -396,11 +347,9 @@
       display: inline-block;
       background: #374151;
     }
-
     .dots i:nth-child(1) { background: #ef4444; }
     .dots i:nth-child(2) { background: #f59e0b; }
     .dots i:nth-child(3) { background: #10b981; }
-
     .demo-box {
       background: #090b10;
       border: 1px solid var(--border);
@@ -410,16 +359,13 @@
       font-family: "JetBrains Mono", monospace;
       color: #d1d5db;
     }
-
     .demo-box strong {
       color: #a5b4fc;
       font-weight: 500;
     }
-
     .meter {
       margin-top: 8px;
     }
-
     .meter-label {
       display: flex;
       justify-content: space-between;
@@ -427,20 +373,52 @@
       color: var(--muted);
       margin-bottom: 4px;
     }
-
     .meter-bar {
       height: 8px;
       background: #1f2433;
       border-radius: 999px;
       overflow: hidden;
     }
-
     .meter-fill {
       height: 100%;
       border-radius: 999px;
       background: linear-gradient(90deg, #6366f1, #10b981);
     }
-
+    /* Changelog / Ollama card */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+    }
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .info-card h3 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .info-card p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+    }
+    .tag-pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #6ee7b7;
+    }
     /* Setup Guide */
     .setup-box {
       background: var(--surface);
@@ -448,7 +426,6 @@
       border-radius: 22px;
       padding: 32px;
     }
-
     .os-tabs {
       display: inline-flex;
       background: #090b10;
@@ -458,7 +435,6 @@
       margin-bottom: 22px;
       gap: 4px;
     }
-
     .os-tab {
       background: transparent;
       border: none;
@@ -471,22 +447,18 @@
       cursor: pointer;
       transition: all 0.15s ease;
     }
-
     .os-tab.active {
       background: var(--surface-hover);
       color: var(--text);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
-
     .os-guide {
       display: none;
     }
-
     .os-guide.active {
       display: block;
       animation: fadeIn 0.2s ease;
     }
-
     .step {
       display: grid;
       grid-template-columns: 34px 1fr;
@@ -494,12 +466,10 @@
       padding: 20px 0;
       border-top: 1px solid var(--border);
     }
-
     .step:first-of-type {
       border-top: none;
       padding-top: 6px;
     }
-
     .step-num {
       width: 34px;
       height: 34px;
@@ -512,29 +482,24 @@
       display: grid;
       place-items: center;
     }
-
     .step-body h3 {
       font-size: 1.04rem;
       font-weight: 600;
       margin-bottom: 6px;
     }
-
     .step-body p {
       color: var(--muted);
       font-size: 0.93rem;
       margin-bottom: 10px;
     }
-
     .step-body a {
       color: #a5b4fc;
       text-decoration: none;
       font-weight: 500;
     }
-
     .step-body a:hover {
       text-decoration: underline;
     }
-
     .kbd {
       display: inline-block;
       padding: 2px 7px;
@@ -545,7 +510,6 @@
       border-radius: 6px;
       color: #e5e7eb;
     }
-
     .code-row {
       display: flex;
       align-items: center;
@@ -557,7 +521,6 @@
       padding: 12px 14px;
       margin-top: 8px;
     }
-
     .code-row code {
       font-family: "JetBrains Mono", monospace;
       font-size: 0.88rem;
@@ -565,7 +528,6 @@
       overflow-x: auto;
       white-space: nowrap;
     }
-
     .copy-btn {
       flex-shrink: 0;
       background: var(--surface-hover);
@@ -579,18 +541,15 @@
       cursor: pointer;
       transition: all 0.15s ease;
     }
-
     .copy-btn:hover {
       background: #252b3d;
       border-color: rgba(255, 255, 255, 0.28);
     }
-
     .copy-btn.copied {
       background: rgba(16, 185, 129, 0.16);
       border-color: rgba(16, 185, 129, 0.45);
       color: #6ee7b7;
     }
-
     .callout {
       margin-top: 10px;
       padding: 13px 16px;
@@ -598,33 +557,28 @@
       font-size: 0.89rem;
       line-height: 1.55;
     }
-
     .callout-warn {
       background: rgba(245, 158, 11, 0.08);
       border: 1px solid rgba(245, 158, 11, 0.24);
       color: #fde68a;
     }
-
     .callout-info {
       background: rgba(99, 102, 241, 0.09);
       border: 1px solid rgba(99, 102, 241, 0.26);
       color: #c7d2fe;
     }
-
     /* FAQ / Troubleshooting */
     .faq-list {
       display: grid;
       gap: 12px;
       margin-top: 24px;
     }
-
     details {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 16px 20px;
     }
-
     details summary {
       font-weight: 600;
       font-size: 0.96rem;
@@ -634,28 +588,23 @@
       justify-content: space-between;
       align-items: center;
     }
-
     details summary::-webkit-details-marker {
       display: none;
     }
-
     details summary::after {
       content: "+";
       color: var(--muted);
       font-size: 1.2rem;
       font-weight: 400;
     }
-
     details[open] summary::after {
       content: "−";
     }
-
     details p {
       color: var(--muted);
       font-size: 0.91rem;
       margin-top: 10px;
     }
-
     /* Footer */
     footer {
       border-top: 1px solid var(--border);
@@ -669,29 +618,24 @@
       align-items: center;
       gap: 12px;
     }
-
     .footer-brand {
       display: flex;
       align-items: center;
       gap: 10px;
     }
-
     .footer-brand img {
       width: 22px;
       height: 22px;
       border-radius: 5px;
       object-fit: contain;
     }
-
     footer a {
       color: var(--muted);
       text-decoration: none;
     }
-
     footer a:hover {
       color: var(--text);
     }
-
     @media (max-width: 760px) {
       .feature-panel.active {
         grid-template-columns: 1fr;
@@ -717,6 +661,7 @@
       </a>
       <nav class="nav-links">
         <a href="#funzionalita">Funzionalità</a>
+        <a href="#ollama">Ollama</a>
         <a href="#installazione">Installazione</a>
         <a href="#faq">Aiuto</a>
         <a href="https://github.com/ITA210085/nitro-app/releases" target="_blank" rel="noopener">Release</a>
@@ -730,29 +675,25 @@
       <div class="hero-logo-wrap">
         <img src="nitro.ico" alt="Logo ufficiale Nitro" />
       </div>
-
       <div class="badge">
         <span class="badge-dot"></span>
-        <span>Versione v1.0.0 · Windows e macOS</span>
+        <span>Versione v1.0.1 · Windows e macOS</span>
       </div>
-
       <h1>Il tuo assistente desktop,<br />semplice e locale.</h1>
       <p class="subtitle">
-        Nitro gestisce le finestre del tuo computer, monitora CPU e RAM in tempo reale, legge i testi con sintesi vocale ed estrae testo dalle immagini con OCR — tutto direttamente sul tuo dispositivo.
+        Nitro include un overlay in sovrimpressione con comandi vocali e testuali, gestisce le finestre del tuo computer, monitora CPU e RAM, legge i testi ad alta voce ed estrae testo dalle immagini con OCR — tutto direttamente sul tuo dispositivo.
       </p>
-
       <div class="download-group">
-        <a class="btn btn-primary" href="https://github.com/ITA210085/nitro-app/releases/download/v1.0.0/Nitro.exe">
+        <a class="btn btn-primary" href="https://github.com/ITA210085/nitro-app/releases/latest/download/Nitro.exe">
           <span>⬇</span> Scarica per Windows (.exe)
         </a>
-        <a class="btn btn-secondary" href="https://github.com/ITA210085/nitro-app/releases/download/v1.0.0/Nitro-macOS.zip">
+        <a class="btn btn-secondary" href="https://github.com/ITA210085/nitro-app/releases/latest/download/Nitro-macOS.zip">
           <span>⬇</span> Scarica per macOS (.zip)
         </a>
       </div>
-
       <p class="download-meta">
-        File ufficiali tramite
-        <a href="https://github.com/ITA210085/nitro-app/releases/tag/v1.0.0" target="_blank" rel="noopener">GitHub Releases</a>
+        File ufficiali sempre aggiornati tramite
+        <a href="https://github.com/ITA210085/nitro-app/releases/latest" target="_blank" rel="noopener">GitHub Releases (latest)</a>
         · Funziona in locale con Ollama
       </p>
     </section>
@@ -763,10 +704,12 @@
         <h2>Esplora tutto ciò che Nitro può fare</h2>
         <p>Clicca sulle schede qui sotto per vedere ogni funzione principale dell'agente desktop.</p>
       </div>
-
       <div class="showcase">
         <div class="feature-tabs" role="tablist" aria-label="Funzionalità di Nitro">
-          <button class="feature-tab active" type="button" data-tab="finestre">
+          <button class="feature-tab active" type="button" data-tab="overlay">
+            <span class="icon">✨</span> Overlay & Voce
+          </button>
+          <button class="feature-tab" type="button" data-tab="finestre">
             <span class="icon">🪟</span> Gestione finestre
           </button>
           <button class="feature-tab" type="button" data-tab="monitor">
@@ -780,11 +723,36 @@
           </button>
         </div>
 
+        <!-- Tab 0: Overlay & Input -->
+        <div class="feature-panel active" id="tab-overlay">
+          <div class="panel-text">
+            <h3>Overlay rapido con input testuale e vocale</h3>
+            <p>Nitro resta sempre pronto in sovrimpressione sullo schermo. Puoi inviare richieste scrivendo nella barra oppure attivandolo con la voce.</p>
+            <ul class="bullet-list">
+              <li><span class="check">✓</span><span>Finestra leggera in sovrimpressione (<code>NitroOverlay</code>) con indicatori di stato in tempo reale</span></li>
+              <li><span class="check">✓</span><span>In attesa della parola di attivazione <strong>"Nitro"</strong> con gestione sicura del microfono</span></li>
+              <li><span class="check">✓</span><span>Salvataggio automatico delle richieste nella cronologia locale</span></li>
+            </ul>
+          </div>
+          <div class="panel-demo">
+            <div class="demo-topbar">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <span>nitro / overlay</span>
+            </div>
+            <div class="demo-box">
+              <div><strong>Stato:</strong> In attesa ('Nitro')</div>
+              <div style="margin-top:8px;">> Tu: "Leggi cosa c'è sullo schermo"</div>
+              <div style="margin-top:6px; color:#c7d2fe;">Elaborazione…</div>
+            </div>
+            <div class="demo-box" style="color:#6ee7b7;">● Rispondo… (overlay attivo)</div>
+          </div>
+        </div>
+
         <!-- Tab 1: Finestre -->
-        <div class="feature-panel active" id="tab-finestre">
+        <div class="feature-panel" id="tab-finestre">
           <div class="panel-text">
             <h3>Controllo rapido delle finestre</h3>
-            <p>Nitro ti permette di interagire con le finestre aperte sul desktop in modo veloce e ordinato, senza dover cercare ogni volta nella barra delle applicazioni.</p>
+            <p>Nitro ti permette di interagire con le finestre aperte sul desktop in modo veloce e ordinato, usando anche l'automazione UI su Windows.</p>
             <ul class="bullet-list">
               <li><span class="check">✓</span><span>Individua le finestre e i programmi attualmente aperti</span></li>
               <li><span class="check">✓</span><span>Porta in primo piano, gestisci o organizza le finestre di lavoro</span></li>
@@ -844,7 +812,7 @@
             <ul class="bullet-list">
               <li><span class="check">✓</span><span>Converte il testo scritto in voce comprensibile</span></li>
               <li><span class="check">✓</span><span>Comoda per riascoltare risposte, appunti o testi lunghi</span></li>
-              <li><span class="check">✓</span><span>Funziona direttamente sul tuo computer</span></li>
+              <li><span class="check">✓</span><span>Funziona direttamente sul tuo computer (con fallback testuale se la voce non è disponibile)</span></li>
             </ul>
           </div>
           <div class="panel-demo">
@@ -864,10 +832,10 @@
         <div class="feature-panel" id="tab-ocr">
           <div class="panel-text">
             <h3>OCR: estrazione del testo da immagini</h3>
-            <p>Hai uno screenshot, una foto o una schermata con del testo che non puoi selezionare? Con l'OCR Nitro legge l'immagine e trasforma il contenuto in testo utilizzabile.</p>
+            <p>Hai uno screenshot, una foto o una schermata con del testo che non puoi selezionare? Grazie al motore OCR in background con cache dello schermo, Nitro legge il contenuto e lo trasforma in testo utilizzabile.</p>
             <ul class="bullet-list">
               <li><span class="check">✓</span><span>Riconosce testo presente in immagini e schermate</span></li>
-              <li><span class="check">✓</span><span>Ti evita di dover ricopiare a mano righe di testo</span></li>
+              <li><span class="check">✓</span><span>Gestione ottimizzata con demone OCR dedicato su Windows e cache dello schermo</span></li>
               <li><span class="check">✓</span><span>Perfetto da combinare con la lettura vocale o l'assistente AI</span></li>
             </ul>
           </div>
@@ -886,13 +854,43 @@
       </div>
     </section>
 
+    <!-- Novità v1.0.1 e Versioni Ollama -->
+    <section id="ollama">
+      <div class="section-header">
+        <h2>Novità v1.0.1 e requisiti Ollama</h2>
+        <p>Tutto quello che c'è di nuovo nell'ultima release e come controllare la versione e il modello di Ollama sul tuo computer.</p>
+      </div>
+      <div class="info-grid">
+        <div class="info-card">
+          <h3>Novità in Nitro <span class="tag-pill">v1.0.1</span></h3>
+          <ul class="bullet-list">
+            <li><span class="check">✓</span><span>Aggiornamento completo di <code>agente.py</code> con le ultime correzioni e miglioramenti</span></li>
+            <li><span class="check">✓</span><span>Nuova compilazione automatica completata per Windows e macOS via GitHub Actions</span></li>
+            <li><span class="check">✓</span><span>Pulsanti del sito collegati a <code>releases/latest</code> per scaricare sempre l'ultima versione</span></li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <h3>Versione e modelli di Ollama</h3>
+          <p>Assicurati di avere una versione recente di Ollama installata sul PC. Il modello consigliato nella guida è <strong><code>llama3.2</code></strong>.</p>
+          <p>Vuoi verificare la versione installata o quali modelli hai già scaricato? Usa questi comandi nel terminale:</p>
+          <div class="code-row">
+            <code id="cmd-ollama-ver">ollama --version</code>
+            <button class="copy-btn" type="button" data-target="cmd-ollama-ver">Copia</button>
+          </div>
+          <div class="code-row">
+            <code id="cmd-ollama-list">ollama list</code>
+            <button class="copy-btn" type="button" data-target="cmd-ollama-list">Copia</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Guida completa di installazione -->
     <section id="installazione">
       <div class="section-header">
         <h2>Guida completa all'installazione</h2>
         <p>Segui i passaggi per il tuo sistema operativo dall'inizio alla fine. Non serve saper programmare: basta copiare e incollare i comandi nel terminale del tuo computer.</p>
       </div>
-
       <div class="setup-box">
         <div class="os-tabs" role="tablist" aria-label="Scegli il sistema operativo">
           <button class="os-tab active" type="button" data-os="windows">Windows</button>
@@ -905,10 +903,9 @@
             <div class="step-num">1</div>
             <div class="step-body">
               <h3>Scarica Nitro per Windows</h3>
-              <p>Clicca sul pulsante <a href="https://github.com/ITA210085/nitro-app/releases/download/v1.0.0/Nitro.exe">Scarica per Windows (.exe)</a> in alto e attendi che il file <code>Nitro.exe</code> finisca di scaricarsi nella cartella <strong>Download</strong>.</p>
+              <p>Clicca sul pulsante <a href="https://github.com/ITA210085/nitro-app/releases/latest/download/Nitro.exe">Scarica per Windows (.exe)</a> in alto e attendi che il file <code>Nitro.exe</code> finisca di scaricarsi nella cartella <strong>Download</strong>.</p>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">2</div>
             <div class="step-body">
@@ -916,7 +913,6 @@
               <p>Nitro usa Ollama per far girare l'intelligenza artificiale direttamente sul tuo PC. Vai su <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a>, clicca su <strong>Windows</strong>, apri il file scaricato e completa l'installazione cliccando su <strong>Install</strong>.</p>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">3</div>
             <div class="step-body">
@@ -927,7 +923,6 @@
               </div>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">4</div>
             <div class="step-body">
@@ -939,7 +934,6 @@
               </div>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">5</div>
             <div class="step-body">
@@ -951,7 +945,6 @@
               </div>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">6</div>
             <div class="step-body">
@@ -970,10 +963,9 @@
             <div class="step-num">1</div>
             <div class="step-body">
               <h3>Scarica ed estrai Nitro per macOS</h3>
-              <p>Clicca su <a href="https://github.com/ITA210085/nitro-app/releases/download/v1.0.0/Nitro-macOS.zip">Scarica per macOS (.zip)</a>. Apri la cartella <strong>Download</strong> e fai doppio clic su <code>Nitro-macOS.zip</code> per estrarre l'app, poi trascinala nella cartella <strong>Applicazioni</strong>.</p>
+              <p>Clicca su <a href="https://github.com/ITA210085/nitro-app/releases/latest/download/Nitro-macOS.zip">Scarica per macOS (.zip)</a>. Apri la cartella <strong>Download</strong> e fai doppio clic su <code>Nitro-macOS.zip</code> per estrarre l'app, poi trascinala nella cartella <strong>Applicazioni</strong>.</p>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">2</div>
             <div class="step-body">
@@ -981,7 +973,6 @@
               <p>Vai su <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a>, scarica la versione per <strong>macOS</strong>, aprila e sposta Ollama nella cartella <strong>Applicazioni</strong>. Avviala una volta per completare la configurazione.</p>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">3</div>
             <div class="step-body">
@@ -992,7 +983,6 @@
               </div>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">4</div>
             <div class="step-body">
@@ -1004,7 +994,6 @@
               </div>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">5</div>
             <div class="step-body">
@@ -1016,7 +1005,6 @@
               </div>
             </div>
           </div>
-
           <div class="step">
             <div class="step-num">6</div>
             <div class="step-body">
@@ -1042,7 +1030,7 @@
         </details>
         <details>
           <summary>Qual è il link di download se non vedo la versione per il mio PC?</summary>
-          <p>Puoi sempre controllare tutti i file pubblicati nella pagina ufficiale delle <a href="https://github.com/ITA210085/nitro-app/releases/tag/v1.0.0" target="_blank" rel="noopener" style="color:#a5b4fc;">GitHub Releases v1.0.0</a>.</p>
+          <p>Puoi sempre controllare tutti i file pubblicati nella pagina ufficiale delle <a href="https://github.com/ITA210085/nitro-app/releases/latest" target="_blank" rel="noopener" style="color:#a5b4fc;">GitHub Releases (ultima versione: v1.0.1)</a>.</p>
         </details>
       </div>
     </section>
@@ -1060,12 +1048,12 @@
     // Schede interattive funzionalità
     const featureTabs = document.querySelectorAll(".feature-tab");
     const featurePanels = {
+      overlay: document.getElementById("tab-overlay"),
       finestre: document.getElementById("tab-finestre"),
       monitor: document.getElementById("tab-monitor"),
       voce: document.getElementById("tab-voce"),
       ocr: document.getElementById("tab-ocr")
     };
-
     featureTabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const key = tab.dataset.tab;
@@ -1083,7 +1071,6 @@
       windows: document.getElementById("os-windows"),
       macos: document.getElementById("os-macos")
     };
-
     osTabs.forEach((tab) => {
       tab.addEventListener("click", () => {
         const os = tab.dataset.os;
@@ -1101,7 +1088,6 @@
         const target = document.getElementById(btn.dataset.target);
         if (!target) return;
         const text = target.textContent.trim();
-
         try {
           await navigator.clipboard.writeText(text);
         } catch {
@@ -1112,7 +1098,6 @@
           document.execCommand("copy");
           area.remove();
         }
-
         const original = btn.textContent;
         btn.textContent = "Copiato!";
         btn.classList.add("copied");
