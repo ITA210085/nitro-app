@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,6 @@ try:
     TTS_DISPONIBILE = True
 except Exception:
     TTS_DISPONIBILE = False
-
 try:
     import sounddevice as sd
     import speech_recognition as sr
@@ -103,26 +103,6 @@ client = OpenAI(
     base_url="http://localhost:11434/v1",
     api_key="ollama"
 )
-
-
-def copia_negli_appunti(testo: str) -> bool:
-    """Copia il testo negli appunti di sistema (Windows e macOS) senza dipendenze extra."""
-    try:
-        if IS_WINDOWS:
-            proc = subprocess.Popen(
-                ["clip"],
-                stdin=subprocess.PIPE,
-                creationflags=_NO_WINDOW
-            )
-            proc.communicate(input=testo.encode("utf-16le"))
-            return proc.returncode == 0
-        elif IS_MAC:
-            proc = subprocess.Popen(["pbcopy"], stdin=subprocess.PIPE)
-            proc.communicate(input=testo.encode("utf-8"))
-            return proc.returncode == 0
-    except Exception:
-        pass
-    return False
 
 
 def preriscalda_modello(nome_modello: str, keep_alive: str = "30m"):
@@ -237,7 +217,7 @@ class MotoreVoce:
 
     def _pulisci_testo(self, testo: str) -> str:
         pulito = re.sub(r"\[[^\]]*\]", "", testo)
-        pulito = re.sub(r"\(Tool:.*?\)", "", pulito)
+        pulito = re.sub(r"\$Tool:.*?\$", "", pulito)
         pulito = re.sub(r"\(\d+,\s*\d+[^)]*\)", "", pulito)
         pulito = re.sub(r"\s+", " ", pulito).strip()
         pulito = pulito.replace(" | ", ". ").strip(" .")
@@ -285,7 +265,6 @@ class MotoreVoce:
 
 
 voce_nitro = MotoreVoce(VOCE_TTS)
-
 
 # --- MAPPA COMPLETA DELLE SCORCIATOIE PER APP ---
 SCORCIATOIE_APP = {
@@ -361,7 +340,6 @@ PAGINE_IMPOSTAZIONI_WIN = {
     "update": "ms-settings:windowsupdate",
     "impostazioni": "ms-settings:",
 }
-
 PAGINE_IMPOSTAZIONI_MAC = {
     "sfondo": "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension",
     "bluetooth": "x-apple.systempreferences:com.apple.BluetoothSettings",
@@ -816,8 +794,12 @@ def _ocr_macos_nativo(percorso_img: str, larghezza: int, altezza: int) -> list[d
         return []
 
 
-def _esegui_ocr_schermo() -> tuple[list[dict], dict, int]:
-    """Esegue l'OCR nativo sull'intero schermo (WinRT su Windows, Vision su macOS)."""
+def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
+    if not OCR_DISPONIBILE:
+        return None
+    termini_ricerca = estrai_termini_ricerca(descrizione)
+    if not termini_ricerca:
+        return None
     img_originale, area_totale = schermo_cache.ottieni_frame()
     w_orig, h_orig = img_originale.size
     tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
@@ -836,43 +818,6 @@ def _esegui_ocr_schermo() -> tuple[list[dict], dict, int]:
             os.remove(tmp_path)
         except Exception:
             pass
-    return rilevamenti, area_totale, h_orig
-
-
-def leggi_testo_schermo(copia: bool = True) -> str:
-    """Estrae tutto il testo visibile sullo schermo tramite OCR nativo (WinRT / Apple Vision)."""
-    if not OCR_DISPONIBILE:
-        return "OCR non disponibile su questo sistema operativo."
-    rilevamenti, area_totale, _ = _esegui_ocr_schermo()
-    righe = []
-    for item in rilevamenti:
-        testo = str(item.get("text", "")).strip()
-        if not testo:
-            continue
-        x_reale = area_totale["left"] + int(item.get("x", 0))
-        y_reale = area_totale["top"] + int(item.get("y", 0))
-        if OVERLAY_BOUNDS:
-            ox1, oy1, ox2, oy2 = OVERLAY_BOUNDS
-            if ox1 <= x_reale <= ox2 and oy1 <= y_reale <= oy2:
-                continue
-        righe.append(testo)
-    if not righe:
-        return "Non ho trovato testo leggibile sullo schermo."
-    testo_completo = "\n".join(righe)
-    if copia and copia_negli_appunti(testo_completo):
-        anteprima = testo_completo[:240] + ("..." if len(testo_completo) > 240 else "")
-        return f"Ho estratto {len(righe)} righe di testo e le ho copiate negli appunti: {anteprima}"
-    anteprima = testo_completo[:280] + ("..." if len(testo_completo) > 280 else "")
-    return f"Ho estratto {len(righe)} righe dallo schermo: {anteprima}"
-
-
-def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
-    if not OCR_DISPONIBILE:
-        return None
-    termini_ricerca = estrai_termini_ricerca(descrizione)
-    if not termini_ricerca:
-        return None
-    rilevamenti, area_totale, h_orig = _esegui_ocr_schermo()
     miglior_match = None
     miglior_punteggio = -1.0
     desc_lower = descrizione.lower()
@@ -891,11 +836,7 @@ def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
             if termine in testo_lower:
                 bonus_esatto = 3.0 if termine == testo_lower else 1.0
                 bonus_lunghezza = len(termine) * 0.08
-                bonus_posizione = (
-                    (item.get("y", 0) / max(1, h_orig)) * 0.5
-                    if ("barra" in desc_lower and "gemini" in desc_lower)
-                    else 0.0
-                )
+                bonus_posizione = (item.get("y", 0) / max(1, h_orig)) * 0.5 if ("barra" in desc_lower and "gemini" in desc_lower) else 0.0
                 punteggio = bonus_esatto + bonus_lunghezza + bonus_posizione
                 if punteggio > miglior_punteggio:
                     miglior_match = (x_reale, y_reale, testo_pulito)
@@ -971,14 +912,7 @@ def chiedi_numero_casella(img_b64: str, descrizione: str, max_num: int) -> int |
 def _trova_coordinate_elemento(descrizione: str) -> tuple[int, int, str] | None:
     """Trova (x, y, nome) di un elemento su schermo usando UIA -> OCR -> Griglia."""
     desc_lower = descrizione.lower()
-    salta_uia = any(
-        k in desc_lower
-        for k in (
-            "gemini", "nuova chat", "chat", "chiedi",
-            "14:", "15:", "16:", "17:", "18:", "19:", "20:",
-            "08:", "09:", "10:", "11:", "12:", "13:"
-        )
-    )
+    salta_uia = any(k in desc_lower for k in ("gemini", "nuova chat", "chat", "chiedi", "14:", "15:", "16:", "17:", "18:", "19:", "20:", "08:", "09:", "10:", "11:", "12:", "13:"))
     if IS_WINDOWS and not salta_uia:
         t_uia = time.perf_counter()
         trovato_uia = cerca_controllo_windows(descrizione)
@@ -1347,6 +1281,91 @@ def esegui_routine(nome_routine: str):
     return f"Routine '{nome_routine}' avviata."
 
 
+# --- GENERAZIONE 3D (THREE.JS & OPENSCAD -> STL) ---
+CARTELLA_3D = os.path.join(CARTELLA_DATI, "modelli_3d")
+os.makedirs(CARTELLA_3D, exist_ok=True)
+
+
+def _nome_file_sicuro(testo: str, prefisso: str = "modello_3d") -> str:
+    pulito = re.sub(r"[^a-zA-Z0-9]+", "_", testo.lower()).strip("_")
+    return pulito[:32] or prefisso
+
+
+def _pulisci_blocco_codice(testo: str) -> str:
+    match = re.search(r"```(?:html|scad|openscad)?\s*(.*?)```", testo, re.DOTALL | re.IGNORECASE)
+    return match.group(1).strip() if match else testo.strip()
+
+
+def _trova_openscad() -> str | None:
+    percorso_path = shutil.which("openscad")
+    if percorso_path:
+        return percorso_path
+    candidati = [
+        r"C:\Program Files\OpenSCAD\openscad.exe",
+        "/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD",
+    ]
+    for p in candidati:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def genera_3d_threejs(descrizione: str) -> str:
+    """Genera una scena 3D interattiva in HTML + Three.js e la apre nel browser."""
+    prompt = (
+        f"Scrivi un singolo file HTML completo con Three.js (da CDN) e OrbitControls "
+        f"che mostri un modello 3D semplice e riconoscibile di: {descrizione}. "
+        f"Aggiungi luci, sfondo scuro e rotazione con il mouse. "
+        f"Restituisci SOLO il codice HTML, senza spiegazioni."
+    )
+    risposta = client.chat.completions.create(
+        model=MODELLO_TESTO,
+        temperature=0.2,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    html = _pulisci_blocco_codice(risposta.choices[0].message.content or "")
+    if "<html" not in html.lower() and "<script" not in html.lower():
+        return "Non sono riuscito a generare un codice HTML valido per il modello 3D."
+    nome = _nome_file_sicuro(descrizione, "modello_3d")
+    percorso_html = os.path.join(CARTELLA_3D, f"{nome}.html")
+    with open(percorso_html, "w", encoding="utf-8") as f:
+        f.write(html)
+    webbrowser.open(f"file://{percorso_html}")
+    return f"Ho creato e aperto il modello 3D di '{descrizione}' nel browser."
+
+
+def genera_stl_openscad(descrizione: str) -> str:
+    """Genera uno script OpenSCAD (.scad) e lo esporta in formato binario .stl."""
+    openscad_exe = _trova_openscad()
+    if not openscad_exe:
+        return "OpenSCAD non è installato. Installalo per esportare i file STL."
+    prompt = (
+        f"Scrivi SOLO codice OpenSCAD valido (senza commenti né testo extra) "
+        f"per creare un modello 3D stampabile di: {descrizione}. "
+        f"Usa solo primitive standard: cube, cylinder, sphere, translate, rotate, union, difference."
+    )
+    risposta = client.chat.completions.create(
+        model=MODELLO_TESTO,
+        temperature=0.2,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    scad = _pulisci_blocco_codice(risposta.choices[0].message.content or "")
+    nome = _nome_file_sicuro(descrizione, "modello_stl")
+    file_scad = os.path.join(CARTELLA_3D, f"{nome}.scad")
+    file_stl = os.path.join(CARTELLA_3D, f"{nome}.stl")
+    with open(file_scad, "w", encoding="utf-8") as f:
+        f.write(scad)
+    esito = subprocess.run(
+        [openscad_exe, "-o", file_stl, "--export-format", "binstl", file_scad],
+        capture_output=True,
+        text=True,
+        creationflags=_NO_WINDOW,
+    )
+    if esito.returncode != 0:
+        return f"Errore durante la compilazione STL. Ho salvato il sorgente in {file_scad}."
+    return f"File STL creato con successo: {file_stl}."
+
+
 # --- ROUTER ISTANTANEO ---
 REGOLE_RAPIDE = [
     (r"(nuova scheda|apri.*scheda|\+.*chrome|chrome.*\+)", ["ctrl", "t"], "Chrome"),
@@ -1410,20 +1429,30 @@ def router_rapido(richiesta: str) -> str | None:
     originale = richiesta.strip()
     testo = originale.lower()
 
+    match_stl = re.search(
+        r"(?:crea|genera|esporta|fai|disegna)\s+(?:un\s+)?(?:file\s+)?(?:stl|openscad)\s+(?:di|per|con|di\s+un|di\s+una)?\s*(.+)$",
+        originale,
+        re.IGNORECASE,
+    )
+    if match_stl:
+        oggetto = match_stl.group(1).strip(" .!?")
+        if oggetto:
+            return genera_stl_openscad(oggetto)
+
+    match_3d = re.search(
+        r"(?:disegna|crea|genera|fai)\s+(?:in\s+3d|un\s+modello\s+3d(?:\s+di)?)\s+(.+)$",
+        originale,
+        re.IGNORECASE,
+    )
+    if match_3d:
+        oggetto = match_3d.group(1).strip(" .!?")
+        if oggetto:
+            return genera_3d_threejs(oggetto)
+
     if "mostra desktop" in testo or "mostra scrivania" in testo:
         return premi_scorciatoia(["win", "d"] if IS_WINDOWS else ["f11"])
-
     if "esplora file" in testo or "apri finder" in testo:
         return apri_applicazione("esplora file" if IS_WINDOWS else "Finder")
-
-    # OCR diretto richiesto dall'utente ("estrai/leggi/copia il testo dallo schermo")
-    if (
-        "ocr" in testo
-        or re.search(r"\b(estrai|copia|leggi)\b.*\btesto\b.*\b(schermo|immagine|schermata)\b", testo)
-    ):
-        vuole_copia = "senza copiar" not in testo
-        return leggi_testo_schermo(copia=vuole_copia)
-
     match_cal = re.search(
         r"(?:sposta|trascina|cambia)\s+(?:l['’]|il\s+|la\s+)?(.+?)\s+dall[ae]\s+(\d{1,2}(?:[:.]\d{2})?)\s+all[ae]\s+(\d{1,2}(?:[:.]\d{2})?)\b",
         originale,
@@ -1438,7 +1467,6 @@ def router_rapido(richiesta: str) -> str | None:
         else:
             origine = f"{evento_raw} {ora_da}"
         return trascina_elemento(origine, ora_a)
-
     match_stacca = re.match(
         r"^(?:stacca|trascina\s+fuori)\s+(?:la\s+)?(?:scheda|tab)\s+(.+?)(?:\s+(?:e|poi)\s+(?:mettila|spostala|metti|sposta)\s+(?:a|al|sul|sulla|in)?\s*(.+))?$",
         originale,
@@ -1449,7 +1477,6 @@ def router_rapido(richiesta: str) -> str | None:
         pos_raw = match_stacca.group(2) or ""
         pos_norm = _normalizza_posizione_finestra(pos_raw) if pos_raw else ""
         return stacca_scheda_chrome(nome_tab, posizione=pos_norm or "")
-
     if any(v in testo for v in ("metti ", "sposta ", "massimizza ", "riduci a icona ", "minimizza ", "centra ")):
         parti = re.split(r"\s+(?:e|poi)\s+|,\s*", originale, flags=re.IGNORECASE)
         risultati_win = []
@@ -1482,7 +1509,6 @@ def router_rapido(richiesta: str) -> str | None:
             break
         if tutte_match and risultati_win:
             return " ".join(risultati_win)
-
     if "nuova scheda" in testo and any(v in testo for v in ("scrivi", "digita", "cerca")):
         match_virgolettato = re.search(r'["“”\']([^"“”\']+)["“”\']', originale)
         if match_virgolettato:
@@ -1506,7 +1532,6 @@ def router_rapido(richiesta: str) -> str | None:
             premi_scorciatoia(["ctrl", "t"], finestra="Google Chrome" if IS_MAC else "Chrome")
             time.sleep(0.45)
             return f"Ho aperto una nuova scheda. {_esegui_scrittura_con_invio_opzionale(frase)}"
-
     if "impostazion" in testo:
         mappa = PAGINE_IMPOSTAZIONI_WIN if IS_WINDOWS else PAGINE_IMPOSTAZIONI_MAC
         for parola, uri in mappa.items():
@@ -1521,14 +1546,12 @@ def router_rapido(richiesta: str) -> str | None:
         else:
             subprocess.Popen(["open", "x-apple.systempreferences:"])
         return "Ho aperto le Impostazioni di sistema."
-
-    e_composto = any(k in testo for k in ("scrivi", "digita", "cerca", "clicca", "invia", "invio", " poi ", ","))
-    if not e_composto:
+    è_composto = any(k in testo for k in ("scrivi", "digita", "cerca", "clicca", "invia", "invio", " poi ", ","))
+    if not è_composto:
         for pattern, tasti, finestra in REGOLE_RAPIDE:
             if re.search(pattern, testo):
-                win_target = "Google Chrome" if (IS_MAC and finestra == "Chrome") else finestra
+                win_target = ("Google Chrome" if (IS_MAC and finestra == "Chrome") else finestra)
                 return premi_scorciatoia(tasti, finestra=win_target)
-
     match_doppio_scrivi = re.match(
         r"^(?:doppio clic|clicca due volte|fai doppio clic)\s+(?:su|sul|sulla|sullo|sui|sugli|sulle)\s+(.+?)\s+(?:e|poi)\s+(?:scrivi|digita)\s+(.+)$",
         originale,
@@ -1541,7 +1564,6 @@ def router_rapido(richiesta: str) -> str | None:
             esito_clic = clicca_elemento(bersaglio, doppio_clic=True)
             time.sleep(0.25)
             return f"{esito_clic} {_esegui_scrittura_con_invio_opzionale(frase)}"
-
     match_clic_scrivi = re.match(
         r"^(?:clicca|schiaccia|premi)\s+(?:su|sul|sulla|sullo|sui|sugli|sulle)\s+(.+?)\s+(?:e|poi)\s+(?:scrivi|digita)\s+(.+)$",
         originale,
@@ -1554,7 +1576,6 @@ def router_rapido(richiesta: str) -> str | None:
             esito_clic = clicca_elemento(bersaglio, doppio_clic=False)
             time.sleep(0.25)
             return f"{esito_clic} {_esegui_scrittura_con_invio_opzionale(frase)}"
-
     match_doppio = re.match(
         r"^(?:doppio clic|clicca due volte|fai doppio clic)\s+(?:su|sul|sulla|sullo|sui|sugli|sulle)\s+(.+)$",
         testo
@@ -1563,7 +1584,6 @@ def router_rapido(richiesta: str) -> str | None:
         bersaglio = match_doppio.group(1).strip(" .!?")
         if bersaglio:
             return clicca_elemento(bersaglio, doppio_clic=True)
-
     match_clic = re.match(
         r"^(?:clicca|schiaccia|premi)\s+(?:su|sul|sulla|sullo|sui|sugli|sulle)\s+(.+)$",
         testo
@@ -1572,7 +1592,6 @@ def router_rapido(richiesta: str) -> str | None:
         bersaglio = match_clic.group(1).strip(" .!?")
         if bersaglio:
             return clicca_elemento(bersaglio, doppio_clic=False)
-
     match_progetto = re.match(
         r"^(?:apri|avvia)\s+(?:il\s+)?progetto\s+(.+)$",
         originale,
@@ -1582,17 +1601,15 @@ def router_rapido(richiesta: str) -> str | None:
         nome_progetto = match_progetto.group(1).strip(" .!?")
         if nome_progetto:
             return clicca_elemento(nome_progetto, doppio_clic=True)
-
     match_apri = re.match(
         r"^(?:apri|avvia|lancia)(?:\s+(?:il|la|lo|l'|un|una))?\s+(.+)$",
         originale,
         re.IGNORECASE
     )
-    if match_apri and not e_composto:
+    if match_apri and not è_composto:
         nome_app = match_apri.group(1).strip(" .!?")
         if nome_app and " e " not in nome_app.lower() and " poi " not in nome_app.lower():
             return apri_applicazione(nome_app)
-
     return None
 
 
@@ -1625,17 +1642,6 @@ tools = [
                 "type": "object",
                 "properties": {"domanda": {"type": "string"}},
                 "required": ["domanda"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "leggi_testo_schermo",
-            "description": "Estrae e legge tutto il testo visibile sullo schermo tramite OCR nativo, copiandolo opzionalmente negli appunti.",
-            "parameters": {
-                "type": "object",
-                "properties": {"copia": {"type": "boolean"}}
             }
         }
     },
@@ -1788,12 +1794,35 @@ tools = [
                 "required": ["nome_routine"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_3d_threejs",
+            "description": "Genera un modello 3D interattivo in HTML con Three.js e lo apre nel browser.",
+            "parameters": {
+                "type": "object",
+                "properties": {"descrizione": {"type": "string"}},
+                "required": ["descrizione"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_stl_openscad",
+            "description": "Genera un modello 3D con OpenSCAD e lo esporta in un file .stl.",
+            "parameters": {
+                "type": "object",
+                "properties": {"descrizione": {"type": "string"}},
+                "required": ["descrizione"]
+            }
+        }
     }
 ]
 
 funzioni_disponibili = {
     "guarda_schermo": guarda_schermo,
-    "leggi_testo_schermo": leggi_testo_schermo,
     "clicca_elemento": clicca_elemento,
     "sposta_finestra": sposta_finestra,
     "trascina_elemento": trascina_elemento,
@@ -1805,6 +1834,8 @@ funzioni_disponibili = {
     "dimentica_ricordo": dimentica_ricordo,
     "crea_routine": crea_routine,
     "esegui_routine": esegui_routine,
+    "genera_3d_threejs": genera_3d_threejs,
+    "genera_stl_openscad": genera_stl_openscad,
 }
 
 
@@ -1826,9 +1857,10 @@ def costruisci_prompt_sistema() -> str:
         "Se l'utente chiede più azioni nella stessa frase (es. spostare due finestre diverse), chiama TUTTI gli strumenti necessari in sequenza. "
         "Per aprire programmi o sezioni delle Impostazioni di sistema, usa 'apri_applicazione'. "
         "Per spostare, affiancare, massimizzare o minimizzare finestre usa 'sposta_finestra'. "
-        "Per estrarre o copiare testo dallo schermo tramite OCR usa 'leggi_testo_schermo'. "
         "Per spostare appuntamenti sul calendario trascinandoli usa 'trascina_elemento'. "
         "Per staccare una scheda di Chrome usa 'stacca_scheda_chrome'. "
+        "Per disegnare un modello 3D interattivo nel browser usa 'genera_3d_threejs'. "
+        "Per creare un file .stl o OpenSCAD usa 'genera_stl_openscad'. "
         "Usa 'premi_scorciatoia' SOLO se l'azione richiesta è scritta ESATTAMENTE nell'elenco SCORCIATOIE RAPIDE qui sotto. "
         "NON inventare MAI scorciatoie da tastiera. "
         "Se l'utente chiede di cliccare su un elemento visibile dello schermo, chiama SEMPRE 'clicca_elemento'. "
@@ -1999,16 +2031,13 @@ class NitroOverlay:
         self._logo_tk = None
         self._robot_tk = None
         self._cronologia: list[str] = list(memoria_utente.get("cronologia", []))[-10:]
-
         container = tk.Frame(
             self.root, bg="#111115", padx=12, pady=10,
             highlightthickness=1, highlightbackground="#27272a"
         )
         container.pack(fill="both", expand=True)
-
         top = tk.Frame(container, bg="#111115")
         top.pack(fill="x")
-
         self.lbl_logo = tk.Label(
             top, width=54, height=54, bg="#111115",
             bd=0, highlightthickness=0, cursor="fleur"
@@ -2016,13 +2045,10 @@ class NitroOverlay:
         self.lbl_logo.pack(side="left", padx=(0, 12))
         self.lbl_logo.bind("<Button-1>", self._inizio_spostamento)
         self.lbl_logo.bind("<B1-Motion>", self._sposta)
-
         centro = tk.Frame(top, bg="#111115")
         centro.pack(side="left", fill="both", expand=True)
-
         riga_titolo = tk.Frame(centro, bg="#111115")
         riga_titolo.pack(fill="x")
-
         lbl_nome = tk.Label(
             riga_titolo, text="NITRO", fg="#f4f4f5", bg="#111115",
             font=(FONT_UI, 10, "bold"), cursor="fleur"
@@ -2030,7 +2056,6 @@ class NitroOverlay:
         lbl_nome.pack(side="left")
         lbl_nome.bind("<Button-1>", self._inizio_spostamento)
         lbl_nome.bind("<B1-Motion>", self._sposta)
-
         self.lbl_robot = tk.Label(
             riga_titolo, width=26, height=26, bg="#111115",
             bd=0, highlightthickness=0, cursor="fleur"
@@ -2038,16 +2063,13 @@ class NitroOverlay:
         self.lbl_robot.pack(side="left", padx=(6, 2))
         self.lbl_robot.bind("<Button-1>", self._inizio_spostamento)
         self.lbl_robot.bind("<B1-Motion>", self._sposta)
-
         self.lbl_badge = tk.Label(
             riga_titolo, text="  •  In attesa ('Nitro')",
             fg="#38bdf8", bg="#111115", font=(FONT_UI, 8)
         )
         self.lbl_badge.pack(side="left")
-
         riga_input = tk.Frame(centro, bg="#111115")
         riga_input.pack(fill="x", pady=(4, 0))
-
         self.entry = tk.Entry(
             riga_input, bg="#1e1e24", fg="#f4f4f5", insertbackground="#38bdf8",
             relief="flat", font=(FONT_UI, 10), highlightthickness=1,
@@ -2056,7 +2078,6 @@ class NitroOverlay:
         self.entry.pack(side="left", fill="x", expand=True, ipady=4)
         self.entry.bind("<Return>", self._invia_da_input)
         self.entry.bind("<Escape>", lambda e: self.chiudi())
-
         self.btn_cronologia = tk.Button(
             riga_input, text="▾", command=self._apri_menu_cronologia,
             bg="#1e1e24", fg="#a1a1aa", activebackground="#27272a",
@@ -2064,7 +2085,6 @@ class NitroOverlay:
             font=(FONT_UI, 10, "bold"), padx=7, pady=3, cursor="hand2"
         )
         self.btn_cronologia.pack(side="left", padx=(4, 0))
-
         self.btn_mic = tk.Button(
             riga_input, text="MIC", command=self._attiva_ascolto_manuale,
             bg="#1e293b", fg="#38bdf8", activebackground="#0284c7",
@@ -2072,14 +2092,12 @@ class NitroOverlay:
             font=(FONT_UI, 8, "bold"), padx=9, pady=5, cursor="hand2"
         )
         self.btn_mic.pack(side="left", padx=(6, 0))
-
         btn_chiudi = tk.Button(
             top, text="×", command=self.chiudi, bg="#111115", fg="#71717a",
             activebackground="#ef4444", activeforeground="white",
             relief="flat", bd=0, font=(FONT_UI, 13, "bold"), width=2, cursor="hand2"
         )
         btn_chiudi.pack(side="right", anchor="n")
-
         self.lbl_risposta = tk.Label(
             container,
             text='Di\' "Nitro" o scrivi qui sotto.',
@@ -2087,7 +2105,6 @@ class NitroOverlay:
             wraplength=self.larghezza - 32, font=(FONT_UI, 9)
         )
         self.lbl_risposta.pack(fill="x", pady=(8, 0))
-
         self.lbl_stats = tk.Label(
             container,
             text="CPU: --%   •   RAM: -- / -- GB (--%)",
@@ -2095,12 +2112,10 @@ class NitroOverlay:
             font=(FONT_UI, 8)
         )
         self.lbl_stats.pack(fill="x", pady=(6, 0))
-
         self.root.protocol("WM_DELETE_WINDOW", self.chiudi)
         self.root.after(80, self._aggiorna_bounds)
         self.root.after(30, self._anima_logo)
         self.root.after(400, self._aggiorna_stats)
-
         if STT_DISPONIBILE:
             threading.Thread(target=self._loop_wake_word, daemon=True).start()
         else:
