@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nitro — Assistente Desktop</title>
-  <meta name="description" content="Nitro: assistente desktop locale per Windows e macOS con overlay vocale, gestione finestre, monitor CPU/RAM, sintesi vocale, OCR e Ollama." />
+  <meta name="description" content="Nitro: assistente desktop locale per Windows e macOS con overlay vocale, gestione finestre, monitor CPU/RAM, sintesi vocale, OCR, generazione 3D/STL e Ollama." />
   <link rel="icon" type="image/x-icon" href="nitro.ico" />
   <link rel="shortcut icon" type="image/x-icon" href="nitro.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -384,6 +384,92 @@
       border-radius: 999px;
       background: linear-gradient(90deg, #6366f1, #10b981);
     }
+    /* Generazione 3D & OpenSCAD */
+    .grid-3d {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .card-3d {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .pill-3d {
+      display: inline-block;
+      width: fit-content;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      color: #c7d2fe;
+      margin-bottom: 10px;
+    }
+    .pill-stl {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      color: #6ee7b7;
+    }
+    .card-3d h3 {
+      font-size: 1.18rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+    .card-3d p {
+      color: var(--muted);
+      font-size: 0.93rem;
+    }
+    .example-3d {
+      background: #090b10;
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.86rem;
+      color: #e5e7eb;
+    }
+    .example-3d.stl {
+      border-left-color: var(--success);
+    }
+    .example-3d code,
+    .setup-3d code,
+    .info-card code,
+    .bullet-list code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.85em;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.1);
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .setup-3d {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .setup-3d h3 {
+      font-size: 1.08rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .setup-3d a {
+      color: #a5b4fc;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .setup-3d a:hover {
+      text-decoration: underline;
+    }
     /* Changelog / Ollama card */
     .info-grid {
       display: grid;
@@ -661,6 +747,7 @@
       </a>
       <nav class="nav-links">
         <a href="#funzionalita">Funzionalità</a>
+        <a href="#generazione-3d">3D & STL</a>
         <a href="#ollama">Ollama</a>
         <a href="#installazione">Installazione</a>
         <a href="#faq">Aiuto</a>
@@ -668,7 +755,6 @@
       </nav>
     </div>
   </header>
-
   <main class="container">
     <!-- Hero -->
     <section class="hero">
@@ -681,7 +767,7 @@
       </div>
       <h1>Il tuo assistente desktop,<br />semplice e locale.</h1>
       <p class="subtitle">
-        Nitro include un overlay in sovrimpressione con comandi vocali e testuali, gestisce le finestre del tuo computer, monitora CPU e RAM, legge i testi ad alta voce ed estrae testo dalle immagini con OCR — tutto direttamente sul tuo dispositivo.
+        Nitro include un overlay in sovrimpressione con comandi vocali e testuali, gestisce le finestre del tuo computer, monitora CPU e RAM, legge i testi ad alta voce, estrae testo dalle immagini con OCR e genera modelli 3D e file STL — tutto direttamente sul tuo dispositivo.
       </p>
       <div class="download-group">
         <a class="btn btn-primary" href="https://github.com/ITA210085/nitro-app/releases/latest/download/Nitro.exe">
@@ -722,7 +808,6 @@
             <span class="icon">🔍</span> OCR intelligente
           </button>
         </div>
-
         <!-- Tab 0: Overlay & Input -->
         <div class="feature-panel active" id="tab-overlay">
           <div class="panel-text">
@@ -747,7 +832,6 @@
             <div class="demo-box" style="color:#6ee7b7;">● Rispondo… (overlay attivo)</div>
           </div>
         </div>
-
         <!-- Tab 1: Finestre -->
         <div class="feature-panel" id="tab-finestre">
           <div class="panel-text">
@@ -773,7 +857,6 @@
             <div class="demo-box" style="color:#6ee7b7;">✓ Finestra selezionata e gestita con successo.</div>
           </div>
         </div>
-
         <!-- Tab 2: Monitor CPU/RAM -->
         <div class="feature-panel" id="tab-monitor">
           <div class="panel-text">
@@ -803,7 +886,6 @@
             <div class="demo-box" style="color:#c7d2fe;">ℹ Sistema fluido — esempio illustrativo</div>
           </div>
         </div>
-
         <!-- Tab 3: Sintesi vocale -->
         <div class="feature-panel" id="tab-voce">
           <div class="panel-text">
@@ -827,7 +909,6 @@
             <div class="demo-box" style="color:#6ee7b7;">🔊 Audio attivo (altoparlanti di sistema)</div>
           </div>
         </div>
-
         <!-- Tab 4: OCR -->
         <div class="feature-panel" id="tab-ocr">
           <div class="panel-text">
@@ -851,6 +932,78 @@
             <div class="demo-box" style="color:#6ee7b7;">✓ Riconoscimento testo completato</div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Sezione Generazione 3D & OpenSCAD (STL) -->
+    <section id="generazione-3d">
+      <div class="section-header">
+        <h2>Generazione 3D & Esportazione STL</h2>
+        <p>Nitro trasforma le tue descrizioni in modelli 3D leggeri senza appesantire la scheda video: puoi ruotarli subito nel browser oppure compilarli in veri file <code>.stl</code> con OpenSCAD.</p>
+      </div>
+      <div class="grid-3d">
+        <div class="card-3d">
+          <div>
+            <span class="pill-3d">Anteprima interattiva</span>
+            <h3>Modelli 3D con Three.js</h3>
+            <p>Quando chiedi un disegno 3D, Nitro genera un singolo file HTML completo con <strong>Three.js</strong> e controlli mouse (<code>OrbitControls</code>), poi lo apre automaticamente nel browser.</p>
+          </div>
+          <div class="example-3d">
+            <strong>Esempio di comando:</strong><br />
+            <code>"Disegna in 3D una barca a vela"</code>
+          </div>
+        </div>
+        <div class="card-3d">
+          <div>
+            <span class="pill-3d pill-stl">Stampa 3D & CAD</span>
+            <h3>Esportazione .STL con OpenSCAD</h3>
+            <p>Se ti serve un file solido per stampa 3D o software CAD, Nitro scrive lo script parametrico <code>.scad</code> usando primitive geometriche e lancia <strong>OpenSCAD</strong> in background per esportare un file binario <code>.stl</code>.</p>
+          </div>
+          <div class="example-3d stl">
+            <strong>Esempio di comando:</strong><br />
+            <code>"Crea un file STL di una barca a vela"</code>
+          </div>
+        </div>
+      </div>
+      <div class="setup-3d">
+        <h3>Come attivare i file .STL (OpenSCAD obbligatorio)</h3>
+        <div class="callout callout-warn" style="margin-bottom: 18px;">
+          <strong>Importante:</strong> per creare modelli in formato <code>.stl</code> è <strong>obbligatorio installare OpenSCAD</strong> sul computer. Se non è installato, Nitro non riesce a compilare il file solido e l'esportazione <code>.stl</code> non funziona.<br />
+          <em>(L'anteprima interattiva 3D con Three.js nel browser funziona invece subito, anche senza OpenSCAD.)</em>
+        </div>
+
+        <div class="grid-3d" style="margin-bottom: 16px;">
+          <div style="background: #090b10; border: 1px solid var(--border); border-radius: 12px; padding: 18px;">
+            <h4 style="margin-bottom: 10px; font-size: 1rem;">Installazione su Windows</h4>
+            <ul class="bullet-list" style="margin-bottom: 12px;">
+              <li><span class="check">1.</span><span><strong>Metodo veloce:</strong> apri il Terminale di Windows (<code>cmd</code> o PowerShell) e incolla questo comando:</span></li>
+            </ul>
+            <div class="code-row" style="margin-bottom: 12px;">
+              <code id="cmd-openscad-win">winget install -e --id OpenSCAD.OpenSCAD</code>
+              <button class="copy-btn" type="button" data-target="cmd-openscad-win">Copia</button>
+            </div>
+            <p style="font-size: 0.86rem; color: var(--muted);">
+              <strong>In alternativa:</strong> scarica l'installer <code>.exe</code> (64-bit) da <a href="https://openscad.org/downloads.html" target="_blank" rel="noopener">openscad.org/downloads.html</a> e completalo normalmente.
+            </p>
+          </div>
+
+          <div style="background: #090b10; border: 1px solid var(--border); border-radius: 12px; padding: 18px;">
+            <h4 style="margin-bottom: 10px; font-size: 1rem;">Installazione su macOS</h4>
+            <ul class="bullet-list" style="margin-bottom: 12px;">
+              <li><span class="check">1.</span><span><strong>Metodo classico:</strong> scarica il pacchetto <code>.dmg</code> (Universal per Intel e Apple Silicon, macOS 12+) da <a href="https://openscad.org/downloads.html" target="_blank" rel="noopener">openscad.org/downloads.html</a>, aprilo e trascina <strong>OpenSCAD</strong> in <strong>Applicazioni</strong>.</span></li>
+              <li><span class="check">2.</span><span><strong>Oppure con Homebrew</strong> dal Terminale:</span></li>
+            </ul>
+            <div class="code-row">
+              <code id="cmd-openscad-mac">brew install --cask openscad@snapshot</code>
+              <button class="copy-btn" type="button" data-target="cmd-openscad-mac">Copia</button>
+            </div>
+          </div>
+        </div>
+
+        <ul class="bullet-list">
+          <li><span class="check">✓</span><span><strong>Dove trovi i file generati:</strong> tutti i modelli <code>.html</code>, <code>.scad</code> e <code>.stl</code> vengono salvati automaticamente in <code>%APPDATA%\Nitro\modelli_3d</code> (Windows) o <code>~/.nitro/modelli_3d</code> (macOS).</span></li>
+          <li><span class="check">✓</span><span><strong>Nota dopo l'installazione:</strong> se avevi già Nitro aperto mentre installavi OpenSCAD, chiudilo e riavvialo in modo che rilevi subito il programma.</span></li>
+        </ul>
       </div>
     </section>
 
@@ -896,7 +1049,6 @@
           <button class="os-tab active" type="button" data-os="windows">Windows</button>
           <button class="os-tab" type="button" data-os="macos">macOS</button>
         </div>
-
         <!-- Guida Windows -->
         <div class="os-guide active" id="os-windows">
           <div class="step">
@@ -956,7 +1108,6 @@
             </div>
           </div>
         </div>
-
         <!-- Guida macOS -->
         <div class="os-guide" id="os-macos">
           <div class="step">
@@ -1017,7 +1168,6 @@
           </div>
         </div>
       </div>
-
       <!-- Risoluzione problemi -->
       <div id="faq" class="faq-list">
         <details>
@@ -1035,7 +1185,6 @@
       </div>
     </section>
   </main>
-
   <footer class="container">
     <div class="footer-brand">
       <img src="nitro.ico" alt="Logo Nitro" />
@@ -1043,7 +1192,6 @@
     </div>
     <a href="https://github.com/ITA210085/nitro-app" target="_blank" rel="noopener">ITA210085/nitro-app</a>
   </footer>
-
   <script>
     // Schede interattive funzionalità
     const featureTabs = document.querySelectorAll(".feature-tab");
@@ -1064,7 +1212,6 @@
         });
       });
     });
-
     // Tab guida installazione Windows / macOS
     const osTabs = document.querySelectorAll(".os-tab");
     const osGuides = {
@@ -1081,7 +1228,6 @@
         });
       });
     });
-
     // Pulsanti Copia
     document.querySelectorAll(".copy-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
