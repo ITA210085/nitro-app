@@ -27,7 +27,7 @@ jobs:
           pip install pyinstaller mss pyautogui openai pillow edge-tts sounddevice SpeechRecognition uiautomation
 
       - name: Compila Nitro.exe
-        run: pyinstaller --onefile --noconsole --name Nitro agente.py
+        run: pyinstaller --onefile --noconsole --icon=nitro.ico --add-data "nitro.ico;." --name Nitro agente.py
 
       - name: Carica artefatto Windows
         uses: actions/upload-artifact@v4
@@ -53,7 +53,7 @@ jobs:
 
       - name: Compila Nitro.app
         run: |
-          pyinstaller --windowed --name Nitro agente.py
+          pyinstaller --windowed --icon=nitro.ico --add-data "nitro.ico:." --name Nitro agente.py
           cd dist && zip -r Nitro-macOS.zip Nitro.app
 
       - name: Carica artefatto macOS
