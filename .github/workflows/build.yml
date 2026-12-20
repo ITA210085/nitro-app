@@ -29,11 +29,14 @@ jobs:
       - name: Compila Nitro.exe
         run: pyinstaller --onefile --noconsole --icon=nitro.ico --add-data "nitro.ico;." --name Nitro agente.py
 
+      - name: Crea installer Windows (Inno Setup)
+        run: iscc nitro.iss
+
       - name: Carica artefatto Windows
         uses: actions/upload-artifact@v4
         with:
           name: nitro-windows
-          path: dist/Nitro.exe
+          path: installer/Nitro.exe
 
   build-macos:
     runs-on: macos-latest
