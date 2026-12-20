@@ -1,0 +1,81 @@
+name: Compila Nitro (Windows e macOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Scarica codice
+        uses: actions/checkout@v4
+
+      - name: Configura Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installa dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller mss pyautogui openai pillow edge-tts sounddevice SpeechRecognition uiautomation
+
+      - name: Compila Nitro.exe
+        run: pyinstaller --onefile --noconsole --name Nitro agente.py
+
+      - name: Carica artefatto Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-windows
+          path: dist/Nitro.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Scarica codice
+        uses: actions/checkout@v4
+
+      - name: Configura Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installa dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller mss pyautogui openai pillow edge-tts sounddevice SpeechRecognition pyobjc-framework-Quartz pyobjc-framework-Vision
+
+      - name: Compila Nitro.app
+        run: |
+          pyinstaller --windowed --name Nitro agente.py
+          cd dist && zip -r Nitro-macOS.zip Nitro.app
+
+      - name: Carica artefatto macOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitro-macos
+          path: dist/Nitro-macOS.zip
+
+  release:
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scarica artefatti compilati
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Pubblica GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Nitro.exe
+            Nitro-macOS.zip
+          generate_release_notes: true
