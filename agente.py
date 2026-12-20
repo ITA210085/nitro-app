@@ -45,7 +45,6 @@ if IS_WINDOWS:
         UIA_DISPONIBILE = True
     except ImportError:
         UIA_DISPONIBILE = False
-
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
@@ -105,6 +104,27 @@ client = OpenAI(
     api_key="ollama"
 )
 
+
+def copia_negli_appunti(testo: str) -> bool:
+    """Copia il testo negli appunti di sistema (Windows e macOS) senza dipendenze extra."""
+    try:
+        if IS_WINDOWS:
+            proc = subprocess.Popen(
+                ["clip"],
+                stdin=subprocess.PIPE,
+                creationflags=_NO_WINDOW
+            )
+            proc.communicate(input=testo.encode("utf-16le"))
+            return proc.returncode == 0
+        elif IS_MAC:
+            proc = subprocess.Popen(["pbcopy"], stdin=subprocess.PIPE)
+            proc.communicate(input=testo.encode("utf-8"))
+            return proc.returncode == 0
+    except Exception:
+        pass
+    return False
+
+
 def preriscalda_modello(nome_modello: str, keep_alive: str = "30m"):
     """Carica il modello in VRAM tramite API nativa Ollama (che rispetta keep_alive)."""
     def _task():
@@ -126,6 +146,7 @@ def preriscalda_modello(nome_modello: str, keep_alive: str = "30m"):
             pass
     threading.Thread(target=_task, daemon=True).start()
 
+
 # --- UTILITÀ AUDIO (SOUNDDEVICE SENZA PYAUDIO / AUDIOOP) ---
 def _calcola_rms_int16(dati: bytes) -> float:
     if not dati:
@@ -135,6 +156,7 @@ def _calcola_rms_int16(dati: bytes) -> float:
     if not campioni:
         return 0.0
     return math.sqrt(sum(c * c for c in campioni) / len(campioni))
+
 
 def calibra_soglia_mic(durata: float = 0.8) -> float:
     """Misura il rumore di fondo iniziale per impostare una soglia vocale affidabile."""
@@ -156,6 +178,7 @@ def calibra_soglia_mic(durata: float = 0.8) -> float:
     media_fondo = sum(valori) / len(valori)
     return max(300.0, media_fondo * 2.6)
 
+
 def registra_frase(
     soglia: float,
     timeout: float = 4.0,
@@ -172,7 +195,6 @@ def registra_frase(
     t_inizio = time.monotonic()
     t_parla_inizio = 0.0
     t_ultimo_suono = 0.0
-
     with sd.RawInputStream(
         samplerate=SAMPLE_RATE, blocksize=BLOCK_SIZE, dtype="int16", channels=1
     ) as stream:
@@ -183,7 +205,6 @@ def registra_frase(
             chunk = bytes(dati)
             rms = _calcola_rms_int16(chunk)
             ora = time.monotonic()
-
             if not ha_parlato:
                 pre_buffer.append(chunk)
                 if len(pre_buffer) > 6:
@@ -202,10 +223,10 @@ def registra_frase(
                     t_ultimo_suono = ora
                 if ora - t_ultimo_suono >= pausa_fine or ora - t_parla_inizio >= max_durata:
                     break
-
     if not buffer_audio:
         return None
     return sr.AudioData(bytes(buffer_audio), SAMPLE_RATE, 2)
+
 
 # --- SINTESI VOCALE NEURALE (EDGE TTS + AUDIO NATIVO WIN/MAC) ---
 class MotoreVoce:
@@ -239,7 +260,6 @@ class MotoreVoce:
                     tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
                     tmp_path = tmp.name
                     tmp.close()
-
                     edge_tts.Communicate(frase, self.voce).save_sync(tmp_path)
                     if IS_WINDOWS:
                         mci = ctypes.windll.winmm.mciSendStringW
@@ -263,7 +283,9 @@ class MotoreVoce:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+
 voce_nitro = MotoreVoce(VOCE_TTS)
+
 
 # --- MAPPA COMPLETA DELLE SCORCIATOIE PER APP ---
 SCORCIATOIE_APP = {
@@ -355,6 +377,7 @@ PAGINE_IMPOSTAZIONI_MAC = {
     "impostazioni": "x-apple.systempreferences:",
 }
 
+
 # --- GESTIONE MEMORIA PERMANENTE ---
 def carica_memoria() -> dict:
     if os.path.exists(FILE_MEMORIA):
@@ -373,11 +396,14 @@ def carica_memoria() -> dict:
             return dati
     return {"ricordi": [], "routine": {}, "cronologia": []}
 
+
 def salva_su_disco(dati: dict):
     with open(FILE_MEMORIA, "w", encoding="utf-8") as f:
         json.dump(dati, f, indent=2, ensure_ascii=False)
 
+
 memoria_utente = carica_memoria()
+
 
 # --- CACHE SCHERMO IN THREAD PARALLELO ---
 class SchermoCache:
@@ -424,7 +450,9 @@ class SchermoCache:
     def ferma(self):
         self._attivo = False
 
+
 schermo_cache = SchermoCache(fps=2.0)
+
 
 # --- DEMONE OCR PERSISTENTE PER WINDOWS ---
 class OCRDemoneWindows:
@@ -443,24 +471,20 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 })[0]
-
 function Await($WinRtTask, $ResultType) {
     $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
     $netTask = $asTask.Invoke($null, @($WinRtTask))
     $netTask.Wait(-1) | Out-Null
     return $netTask.Result
 }
-
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
 $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType = WindowsRuntime]
-
 $ocrEngine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 Write-Output "READY"
-
 while ($true) {
     $percorso = [Console]::In.ReadLine()
     if ($null -eq $percorso -or $percorso -eq "EXIT") { break }
@@ -469,13 +493,12 @@ while ($true) {
         continue
     }
     try {
-        $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($percorso)) ([Windows.Storage.StorageFile])
-        $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-        $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-        $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-        $result = Await ($ocrEngine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+        $file=Await([Windows.Storage.StorageFile]::GetFileFromPathAsync($percorso)) ([Windows.Storage.StorageFile])
+        $stream=Await($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        $decoder=Await([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        $bitmap=Await($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+        $result=Await($ocrEngine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
         $stream.Dispose()
-
         $items = @()
         foreach ($line in $result.Lines) {
             if ($line.Words.Count -eq 0) { continue }
@@ -549,7 +572,9 @@ while ($true) {
                 except Exception:
                     pass
 
+
 ocr_demone_win = OCRDemoneWindows()
+
 
 # --- 1. GLI "OCCHI", LE "MANI" E LA "MEMORIA" DI NITRO ---
 def rileva_finestra_al_punto(x: int, y: int) -> str:
@@ -579,6 +604,7 @@ def rileva_finestra_al_punto(x: int, y: int) -> str:
             pass
     return ""
 
+
 def porta_in_primo_piano(nome_finestra: str) -> bool:
     if not nome_finestra:
         return False
@@ -607,6 +633,7 @@ def porta_in_primo_piano(nome_finestra: str) -> bool:
             pass
     return False
 
+
 def esegui_clic_reale(x: int, y: int, doppio_clic: bool = False):
     if IS_WINDOWS:
         user32 = ctypes.windll.user32
@@ -627,6 +654,7 @@ def esegui_clic_reale(x: int, y: int, doppio_clic: bool = False):
         else:
             pyautogui.click(x=x, y=y)
 
+
 def _schermo_cambiato(img_prima: Image.Image, img_dopo: Image.Image, soglia: float = 2.0) -> bool:
     a = img_prima.resize((320, 180))
     b = img_dopo.resize((320, 180))
@@ -634,11 +662,11 @@ def _schermo_cambiato(img_prima: Image.Image, img_dopo: Image.Image, soglia: flo
     media = sum(ImageStat.Stat(diff).mean) / 3.0
     return media > soglia
 
+
 def esegui_clic_intelligente(x: int, y: int, doppio_clic: bool = False) -> tuple[int, int, str]:
     if not doppio_clic:
         esegui_clic_reale(x, y, doppio_clic=False)
         return x, y, "clic diretto"
-
     titolo_win = rileva_finestra_al_punto(x, y)
     for app_key, offset_y in OFFSET_Y_DOPPIO_CLIC.items():
         if app_key in titolo_win:
@@ -647,18 +675,16 @@ def esegui_clic_intelligente(x: int, y: int, doppio_clic: bool = False) -> tuple
             y_target = max(0, y + offset_y)
             esegui_clic_reale(x, y_target, doppio_clic=True)
             return x, y_target, f"regola '{app_key}' (dy={offset_y})"
-
     img_prima = schermo_cache.cattura_fresca()
     esegui_clic_reale(x, y, doppio_clic=True)
     time.sleep(0.45)
     img_dopo = schermo_cache.cattura_fresca()
-
     if _schermo_cambiato(img_prima, img_dopo):
         return x, y, "doppio clic diretto (riuscito)"
-
     y_sopra = max(0, y - 70)
     esegui_clic_reale(x, y_sopra, doppio_clic=True)
     return x, y_sopra, "fallback miniatura sopra (dy=-70)"
+
 
 def cattura_tutti_schermi(max_dim: int = 1024) -> tuple[Image.Image, str, dict]:
     img_originale, area_totale = schermo_cache.ottieni_frame()
@@ -669,14 +695,13 @@ def cattura_tutti_schermi(max_dim: int = 1024) -> tuple[Image.Image, str, dict]:
     img_b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
     return img_originale, img_b64, area_totale
 
+
 def estrai_termini_ricerca(descrizione: str) -> list[str]:
     desc_lower = descrizione.lower().strip()
-
     if "nuova chat" in desc_lower:
         return ["nuova chat", "new chat"]
     if "barra" in desc_lower and "gemini" in desc_lower:
         return ["chiedi a gemini", "ask gemini", "inserisci qui un prompt"]
-
     parole_escluse = {
         "clicca", "schiaccia", "premi", "sul", "sulla", "sullo", "sui", "sugli", "sulle",
         "pulsante", "icona", "scheda", "tasto", "progetto", "voce", "menu", "barra",
@@ -704,20 +729,17 @@ def estrai_termini_ricerca(descrizione: str) -> list[str]:
             termini.append(p)
     return termini
 
+
 def cerca_controllo_windows(descrizione: str) -> tuple[int, int, str] | None:
     if not (IS_WINDOWS and UIA_DISPONIBILE):
         return None
-
     termini_ricerca = estrai_termini_ricerca(descrizione)
     if not termini_ricerca:
         return None
-
     _, area = schermo_cache.ottieni_frame()
     min_x, min_y = area["left"], area["top"]
     max_x, max_y = min_x + area["width"], min_y + area["height"]
-
     tipi_prioritari = {"EditControl", "ButtonControl", "TabItemControl", "MenuItemControl", "GroupControl"}
-
     try:
         root = auto.GetRootControl()
         for finestra in root.GetChildren():
@@ -725,17 +747,14 @@ def cerca_controllo_windows(descrizione: str) -> tuple[int, int, str] | None:
                 continue
             if finestra.ControlTypeName not in ("WindowControl", "PaneControl"):
                 continue
-
             stack = [(finestra, 0)]
             visitati = 0
             candidato_secondario = None
-
             while stack and visitati < 120:
                 ctrl, prof = stack.pop()
                 visitati += 1
                 nome_ctrl = (ctrl.Name or "").strip()
                 nome_lower = nome_ctrl.lower()
-
                 if (
                     nome_lower
                     and "barra delle applicazioni" not in nome_lower
@@ -758,19 +777,18 @@ def cerca_controllo_windows(descrizione: str) -> tuple[int, int, str] | None:
                             return cx, cy, nome_ctrl
                         if not candidato_secondario:
                             candidato_secondario = (cx, cy, nome_ctrl)
-
                 if prof < 8:
                     try:
                         for figlio in ctrl.GetChildren():
                             stack.append((figlio, prof + 1))
                     except Exception:
                         pass
-
             if candidato_secondario:
                 return candidato_secondario
     except Exception:
         return None
     return None
+
 
 def _ocr_macos_nativo(percorso_img: str, larghezza: int, altezza: int) -> list[dict]:
     if not OCR_DISPONIBILE:
@@ -783,7 +801,6 @@ def _ocr_macos_nativo(percorso_img: str, larghezza: int, altezza: int) -> list[d
         successo, _ = handler.performRequests_error_([richiesta], None)
         if not successo:
             return []
-
         items = []
         for oss in richiesta.results() or []:
             candidato = oss.topCandidates_(1)
@@ -798,21 +815,14 @@ def _ocr_macos_nativo(percorso_img: str, larghezza: int, altezza: int) -> list[d
     except Exception:
         return []
 
-def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
-    if not OCR_DISPONIBILE:
-        return None
 
-    termini_ricerca = estrai_termini_ricerca(descrizione)
-    if not termini_ricerca:
-        return None
-
+def _esegui_ocr_schermo() -> tuple[list[dict], dict, int]:
+    """Esegue l'OCR nativo sull'intero schermo (WinRT su Windows, Vision su macOS)."""
     img_originale, area_totale = schermo_cache.ottieni_frame()
     w_orig, h_orig = img_originale.size
-
     tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
     tmp_path = tmp.name
     tmp.close()
-
     try:
         img_originale.save(tmp_path, format="PNG")
         if IS_WINDOWS:
@@ -826,36 +836,72 @@ def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
             os.remove(tmp_path)
         except Exception:
             pass
+    return rilevamenti, area_totale, h_orig
 
+
+def leggi_testo_schermo(copia: bool = True) -> str:
+    """Estrae tutto il testo visibile sullo schermo tramite OCR nativo (WinRT / Apple Vision)."""
+    if not OCR_DISPONIBILE:
+        return "OCR non disponibile su questo sistema operativo."
+    rilevamenti, area_totale, _ = _esegui_ocr_schermo()
+    righe = []
+    for item in rilevamenti:
+        testo = str(item.get("text", "")).strip()
+        if not testo:
+            continue
+        x_reale = area_totale["left"] + int(item.get("x", 0))
+        y_reale = area_totale["top"] + int(item.get("y", 0))
+        if OVERLAY_BOUNDS:
+            ox1, oy1, ox2, oy2 = OVERLAY_BOUNDS
+            if ox1 <= x_reale <= ox2 and oy1 <= y_reale <= oy2:
+                continue
+        righe.append(testo)
+    if not righe:
+        return "Non ho trovato testo leggibile sullo schermo."
+    testo_completo = "\n".join(righe)
+    if copia and copia_negli_appunti(testo_completo):
+        anteprima = testo_completo[:240] + ("..." if len(testo_completo) > 240 else "")
+        return f"Ho estratto {len(righe)} righe di testo e le ho copiate negli appunti: {anteprima}"
+    anteprima = testo_completo[:280] + ("..." if len(testo_completo) > 280 else "")
+    return f"Ho estratto {len(righe)} righe dallo schermo: {anteprima}"
+
+
+def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
+    if not OCR_DISPONIBILE:
+        return None
+    termini_ricerca = estrai_termini_ricerca(descrizione)
+    if not termini_ricerca:
+        return None
+    rilevamenti, area_totale, h_orig = _esegui_ocr_schermo()
     miglior_match = None
     miglior_punteggio = -1.0
     desc_lower = descrizione.lower()
-
     for item in rilevamenti:
         testo_pulito = str(item.get("text", "")).strip()
         testo_lower = testo_pulito.lower()
         if not testo_lower or ".com" in testo_lower or "http" in testo_lower:
             continue
-
         x_reale = area_totale["left"] + int(item["x"])
         y_reale = area_totale["top"] + int(item["y"])
-
         if OVERLAY_BOUNDS:
             ox1, oy1, ox2, oy2 = OVERLAY_BOUNDS
             if ox1 <= x_reale <= ox2 and oy1 <= y_reale <= oy2:
                 continue
-
         for termine in termini_ricerca:
             if termine in testo_lower:
                 bonus_esatto = 3.0 if termine == testo_lower else 1.0
                 bonus_lunghezza = len(termine) * 0.08
-                bonus_posizione = (item.get("y", 0) / max(1, h_orig)) * 0.5 if ("barra" in desc_lower and "gemini" in desc_lower) else 0.0
+                bonus_posizione = (
+                    (item.get("y", 0) / max(1, h_orig)) * 0.5
+                    if ("barra" in desc_lower and "gemini" in desc_lower)
+                    else 0.0
+                )
                 punteggio = bonus_esatto + bonus_lunghezza + bonus_posizione
                 if punteggio > miglior_punteggio:
                     miglior_match = (x_reale, y_reale, testo_pulito)
                     miglior_punteggio = punteggio
-
     return miglior_match
+
 
 def disegna_griglia_numerata(img: Image.Image, colonne: int, righe: int) -> tuple[str, dict]:
     copia = img.copy()
@@ -863,13 +909,11 @@ def disegna_griglia_numerata(img: Image.Image, colonne: int, righe: int) -> tupl
     w, h = copia.size
     cell_w = w / colonne
     cell_h = h / righe
-
     font_path = "arial.ttf" if IS_WINDOWS else "/System/Library/Fonts/Supplemental/Arial.ttf"
     try:
         font = ImageFont.truetype(font_path, max(12, int(min(cell_w, cell_h) * 0.22)))
     except Exception:
         font = ImageFont.load_default()
-
     mappa_celle = {}
     num = 1
     for r in range(righe):
@@ -877,7 +921,6 @@ def disegna_griglia_numerata(img: Image.Image, colonne: int, righe: int) -> tupl
             x1, y1 = int(c * cell_w), int(r * cell_h)
             x2, y2 = int((c + 1) * cell_w), int((r + 1) * cell_h)
             mappa_celle[num] = (x1, y1, x2, y2)
-
             draw.rectangle([x1, y1, x2, y2], outline=(255, 60, 60), width=1)
             etichetta = str(num)
             bbox = draw.textbbox((0, 0), etichetta, font=font)
@@ -885,10 +928,10 @@ def disegna_griglia_numerata(img: Image.Image, colonne: int, righe: int) -> tupl
             draw.rectangle([x1 + 1, y1 + 1, x1 + tw + 5, y1 + th + 3], fill=(0, 0, 0))
             draw.text((x1 + 3, y1 + 2), etichetta, fill=(255, 230, 0), font=font)
             num += 1
-
     buf = io.BytesIO()
     copia.save(buf, format="JPEG", quality=85)
     return base64.b64encode(buf.getvalue()).decode("utf-8"), mappa_celle
+
 
 def chiedi_numero_casella(img_b64: str, descrizione: str, max_num: int) -> int | None:
     prompt = (
@@ -924,24 +967,29 @@ def chiedi_numero_casella(img_b64: str, descrizione: str, max_num: int) -> int |
         return valore if 1 <= valore <= max_num else None
     return None
 
+
 def _trova_coordinate_elemento(descrizione: str) -> tuple[int, int, str] | None:
     """Trova (x, y, nome) di un elemento su schermo usando UIA -> OCR -> Griglia."""
     desc_lower = descrizione.lower()
-    salta_uia = any(k in desc_lower for k in ("gemini", "nuova chat", "chat", "chiedi", "14:", "15:", "16:", "17:", "18:", "19:", "20:", "08:", "09:", "10:", "11:", "12:", "13:"))
-
+    salta_uia = any(
+        k in desc_lower
+        for k in (
+            "gemini", "nuova chat", "chat", "chiedi",
+            "14:", "15:", "16:", "17:", "18:", "19:", "20:",
+            "08:", "09:", "10:", "11:", "12:", "13:"
+        )
+    )
     if IS_WINDOWS and not salta_uia:
         t_uia = time.perf_counter()
         trovato_uia = cerca_controllo_windows(descrizione)
         if trovato_uia:
             print(f"[UIA {int((time.perf_counter() - t_uia) * 1000)}ms] {trovato_uia[2]} ({trovato_uia[0]}, {trovato_uia[1]})")
             return trovato_uia
-
     t_ocr = time.perf_counter()
     trovato_ocr = cerca_testo_ocr(descrizione)
     if trovato_ocr:
         print(f"[OCR {int((time.perf_counter() - t_ocr) * 1000)}ms] {trovato_ocr[2]} ({trovato_ocr[0]}, {trovato_ocr[1]})")
         return trovato_ocr
-
     t_griglia = time.perf_counter()
     img_originale, area_totale = schermo_cache.ottieni_frame()
     w_orig, h_orig = img_originale.size
@@ -949,23 +997,19 @@ def _trova_coordinate_elemento(descrizione: str) -> tuple[int, int, str] | None:
     img_lavoro.thumbnail((1600, 1600))
     scala_x = w_orig / img_lavoro.width
     scala_y = h_orig / img_lavoro.height
-
     b64_g1, celle_g1 = disegna_griglia_numerata(img_lavoro, colonne=10, righe=8)
     num_g1 = chiedi_numero_casella(b64_g1, descrizione, 80)
     if not num_g1:
         print(f"[GRIGLIA FALLITA {int((time.perf_counter() - t_griglia) * 1000)}ms] {descrizione}")
         return None
-
     x1, y1, x2, y2 = celle_g1[num_g1]
     pad_x, pad_y = int((x2 - x1) * 0.25), int((y2 - y1) * 0.25)
     rx1, ry1 = max(0, int((x1 - pad_x) * scala_x)), max(0, int((y1 - pad_y) * scala_y))
     rx2, ry2 = min(w_orig, int((x2 + pad_x) * scala_x)), min(h_orig, int((y2 + pad_y) * scala_y))
-
     ritaglio = img_originale.crop((rx1, ry1, rx2, ry2))
     ritaglio_zoom = ritaglio.resize((ritaglio.width * 2, ritaglio.height * 2), Image.Resampling.LANCZOS)
     b64_g2, celle_g2 = disegna_griglia_numerata(ritaglio_zoom, colonne=5, righe=5)
     num_g2 = chiedi_numero_casella(b64_g2, descrizione, 25)
-
     if num_g2:
         sx1, sy1, sx2, sy2 = celle_g2[num_g2]
         px_finale = rx1 + int((sx1 + sx2) / 4)
@@ -973,10 +1017,10 @@ def _trova_coordinate_elemento(descrizione: str) -> tuple[int, int, str] | None:
     else:
         px_finale = int((rx1 + rx2) / 2)
         py_finale = int((ry1 + ry2) / 2)
-
     x_reale, y_reale = area_totale["left"] + px_finale, area_totale["top"] + py_finale
     print(f"[GRIGLIA {int((time.perf_counter() - t_griglia) * 1000)}ms] {descrizione} ({x_reale}, {y_reale})")
     return x_reale, y_reale, descrizione
+
 
 def guarda_schermo(domanda: str):
     _, img_b64, _ = cattura_tutti_schermi(max_dim=1024)
@@ -996,6 +1040,7 @@ def guarda_schermo(domanda: str):
     )
     return analisi.choices[0].message.content
 
+
 def clicca_elemento(descrizione: str, doppio_clic: bool = False):
     trovato = _trova_coordinate_elemento(descrizione)
     if not trovato:
@@ -1005,6 +1050,7 @@ def clicca_elemento(descrizione: str, doppio_clic: bool = False):
     print(f"[CLIC] {nome_reale} ({xf}, {yf}) - {nota}")
     return f"Fatto, ho cliccato su '{nome_reale}'."
 
+
 # --- GESTIONE FINESTRE, DRAG & DROP E SCHEDE CHROME ---
 def _trova_hwnd_finestra(nome_app: str) -> int | None:
     """Trova l'handle (HWND) della prima finestra visibile che contiene nome_app nel titolo (Windows)."""
@@ -1013,7 +1059,6 @@ def _trova_hwnd_finestra(nome_app: str) -> int | None:
     user32 = ctypes.windll.user32
     bersaglio = nome_app.lower().strip()
     trovato = []
-
     WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
     def _callback(hwnd, _lparam):
@@ -1031,6 +1076,7 @@ def _trova_hwnd_finestra(nome_app: str) -> int | None:
     user32.EnumWindows(WNDENUMPROC(_callback), 0)
     return trovato[0] if trovato else None
 
+
 def _sposta_finestra_macos(nome_finestra: str, pos: str) -> str:
     """Sposta e ridimensiona finestre su macOS usando AppleScript (System Events)."""
     nome_pulito = nome_finestra.replace('"', '\\"')
@@ -1044,12 +1090,10 @@ def _sposta_finestra_macos(nome_finestra: str, pos: str) -> str:
         '''
         res = subprocess.run(["osascript", "-e", script], check=False, stderr=subprocess.DEVNULL)
         return f"Ho ridotto a icona '{nome_finestra}'." if res.returncode == 0 else f"Non ho trovato '{nome_finestra}'."
-
     _, area = schermo_cache.ottieni_frame()
     sw = int(area.get("width", 1440))
     sh = int(area.get("height", 900)) - 25
     top_y = 25
-
     if "sinistr" in pos:
         x, y, w, h = 0, top_y, sw // 2, sh
     elif "destr" in pos:
@@ -1061,7 +1105,6 @@ def _sposta_finestra_macos(nome_finestra: str, pos: str) -> str:
         x, y, w, h = 0, top_y, sw, sh
     else:
         return f"Posizione '{pos}' non supportata su macOS."
-
     script = f'''
     tell application "System Events"
         set matched to (first application process whose name contains "{nome_pulito}")
@@ -1079,6 +1122,7 @@ def _sposta_finestra_macos(nome_finestra: str, pos: str) -> str:
         return f"Ho spostato '{nome_finestra}' ({pos})."
     return f"Non ho potuto spostare '{nome_finestra}'. Verifica i permessi di Accessibilità per Nitro."
 
+
 def sposta_finestra(nome_finestra: str, posizione: str) -> str:
     """Sposta una finestra aperta: sinistra, destra, centro, schermo_intero, minimizza, monitor_destro, monitor_sinistro."""
     pos = posizione.lower().strip()
@@ -1086,39 +1130,30 @@ def sposta_finestra(nome_finestra: str, posizione: str) -> str:
         return _sposta_finestra_macos(nome_finestra, pos)
     if not IS_WINDOWS:
         return "Funzione disponibile solo su Windows e macOS."
-
     hwnd = _trova_hwnd_finestra(nome_finestra)
     if not hwnd:
         return f"Non ho trovato nessuna finestra aperta con '{nome_finestra}'."
-
     user32 = ctypes.windll.user32
     SW_RESTORE = 9
     SW_MAXIMIZE = 3
     SW_MINIMIZE = 6
-
     if "minim" in pos or "icona" in pos:
         user32.ShowWindow(hwnd, SW_MINIMIZE)
         return f"Ho ridotto a icona '{nome_finestra}'."
-
     user32.ShowWindow(hwnd, SW_RESTORE)
     user32.SetForegroundWindow(hwnd)
     time.sleep(0.08)
-
     if "schermo_intero" in pos or "massim" in pos:
         user32.ShowWindow(hwnd, SW_MAXIMIZE)
         return f"Ho massimizzato '{nome_finestra}'."
-
     if "monitor_destro" in pos or "monitor destro" in pos or "secondo monitor" in pos:
         pyautogui.hotkey("win", "shift", "right")
         return f"Ho spostato '{nome_finestra}' sul monitor a destra."
-
     if "monitor_sinistro" in pos or "monitor sinistro" in pos:
         pyautogui.hotkey("win", "shift", "left")
         return f"Ho spostato '{nome_finestra}' sul monitor a sinistra."
-
     sw = user32.GetSystemMetrics(0)
     sh = user32.GetSystemMetrics(1) - 40
-
     if "sinistr" in pos:
         user32.MoveWindow(hwnd, 0, 0, sw // 2, sh, True)
         return f"Ho spostato '{nome_finestra}' a sinistra."
@@ -1129,61 +1164,55 @@ def sposta_finestra(nome_finestra: str, posizione: str) -> str:
         w, h = int(sw * 0.7), int(sh * 0.8)
         user32.MoveWindow(hwnd, (sw - w) // 2, (sh - h) // 2, w, h, True)
         return f"Ho centrato '{nome_finestra}'."
-
     return f"Posizione '{posizione}' non riconosciuta."
+
 
 def _esegui_drag_fluido(x1: int, y1: int, x2: int, y2: int, durata: float = 0.5):
     """Trascina col mouse in modo fluido (necessario per Google Calendar e le tab di Chrome)."""
     passi = max(12, int(durata * 40))
     pausa = durata / passi
-
     pyautogui.moveTo(x1, y1, duration=0.08)
     time.sleep(0.06)
     pyautogui.mouseDown(button="left")
     time.sleep(0.08)
-
     for i in range(1, passi + 1):
         nx = int(x1 + (x2 - x1) * (i / passi))
         ny = int(y1 + (y2 - y1) * (i / passi))
         pyautogui.moveTo(nx, ny, duration=0)
         time.sleep(pausa)
-
     time.sleep(0.08)
     pyautogui.mouseUp(button="left")
+
 
 def trascina_elemento(origine: str, destinazione: str) -> str:
     """Trascina un elemento visibile sullo schermo (es. evento Calendar) su una destinazione (es. fascia oraria 16:00)."""
     p_orig = _trova_coordinate_elemento(origine)
     if not p_orig:
         return f"Non sono riuscito a trovare '{origine}' sullo schermo."
-
     p_dest = _trova_coordinate_elemento(destinazione)
     if not p_dest:
         return f"Non sono riuscito a trovare la destinazione '{destinazione}' sullo schermo."
-
     x1, y1, nome_orig = p_orig
     x2, y2, nome_dest = p_dest
-
     if re.search(r"\b\d{1,2}[:.]?\d{0,2}\b", destinazione) and x2 < x1 - 120:
         x2 = x1
-
     _esegui_drag_fluido(x1, y1, x2, y2, durata=0.55)
     print(f"[DRAG] '{nome_orig}' ({x1},{y1}) -> '{nome_dest}' ({x2},{y2})")
     return f"Fatto, ho trascinato '{nome_orig}' su '{nome_dest}'."
+
 
 def stacca_scheda_chrome(nome_scheda: str, posizione: str = "") -> str:
     """Stacca una scheda (tab) di Chrome in una nuova finestra e opzionalmente la posiziona."""
     trovata = _trova_coordinate_elemento(f"scheda {nome_scheda}")
     if not trovata:
         return f"Non ho trovato la scheda '{nome_scheda}' aperta."
-
     x1, y1, nome_reale = trovata
     _esegui_drag_fluido(x1, y1, x1, y1 + 160, durata=0.45)
     time.sleep(0.35)
-
     if posizione:
         return f"Ho staccato la scheda '{nome_reale}'. " + sposta_finestra(nome_reale, posizione)
     return f"Ho staccato la scheda '{nome_reale}' in una nuova finestra."
+
 
 def premi_scorciatoia(tasti: list, finestra: str = ""):
     if finestra:
@@ -1199,12 +1228,12 @@ def premi_scorciatoia(tasti: list, finestra: str = ""):
     target = f" su {finestra}" if finestra else ""
     return f"Scorciatoia eseguita{target}."
 
+
 def apri_applicazione(nome: str):
     chiave = nome.lower().replace("-", " ").strip()
     if chiave.startswith("http"):
         webbrowser.open(chiave)
         return f"Ho aperto {chiave}."
-
     if IS_WINDOWS:
         for parola, uri in PAGINE_IMPOSTAZIONI_WIN.items():
             if parola in chiave and ("impostazion" in chiave or parola != "impostazioni"):
@@ -1217,10 +1246,8 @@ def apri_applicazione(nome: str):
                 if "impostazion" in chiave or parola in ("sfondo", "bluetooth", "wifi", "wi-fi", "aggiornamenti", "update"):
                     subprocess.Popen(["open", uri])
                     return f"Ho aperto Impostazioni {parola}."
-
     if porta_in_primo_piano(chiave):
         return f"Ho portato '{nome}' in primo piano."
-
     if IS_MAC:
         mappa_app_mac = {
             "blocco note": "TextEdit",
@@ -1238,7 +1265,6 @@ def apri_applicazione(nome: str):
             return f"Ho aperto {nome_mac}."
         except Exception as e:
             return f"Errore: {e}"
-
     scorciatoie = {
         "blocco note": "notepad.exe",
         "notepad": "notepad.exe",
@@ -1251,7 +1277,6 @@ def apri_applicazione(nome: str):
             subprocess.Popen([exe])
             time.sleep(0.5)
             return f"Ho aperto {nome}."
-
     try:
         termine = chiave.replace("'", "")
         comando_ps = (
@@ -1269,7 +1294,6 @@ def apri_applicazione(nome: str):
             return f"Ho aperto {nome}."
     except Exception:
         pass
-
     pyautogui.press("win")
     time.sleep(0.4)
     pyautogui.write(nome, interval=0.02)
@@ -1278,15 +1302,18 @@ def apri_applicazione(nome: str):
     time.sleep(0.8)
     return f"Ho avviato {nome}."
 
+
 def scrivi_testo(testo: str):
     pyautogui.write(testo, interval=0.015)
     return f"Ho scritto: '{testo}'"
+
 
 def salva_ricordo(informazione: str):
     if informazione not in memoria_utente["ricordi"]:
         memoria_utente["ricordi"].append(informazione)
         salva_su_disco(memoria_utente)
     return f"Ho memorizzato: '{informazione}'"
+
 
 def dimentica_ricordo(parola_chiave: str):
     chiave = parola_chiave.lower().strip()
@@ -1303,11 +1330,13 @@ def dimentica_ricordo(parola_chiave: str):
     salva_su_disco(memoria_utente)
     return f"Ho dimenticato: {', '.join(rimossi)}"
 
+
 def crea_routine(nome_routine: str, applicazioni: list):
     chiave = nome_routine.lower().strip()
     memoria_utente["routine"][chiave] = applicazioni
     salva_su_disco(memoria_utente)
     return f"Ho creato la routine '{nome_routine}'."
+
 
 def esegui_routine(nome_routine: str):
     chiave = nome_routine.lower().strip()
@@ -1316,6 +1345,7 @@ def esegui_routine(nome_routine: str):
     for app in memoria_utente["routine"][chiave]:
         apri_applicazione(app)
     return f"Routine '{nome_routine}' avviata."
+
 
 # --- ROUTER ISTANTANEO ---
 REGOLE_RAPIDE = [
@@ -1327,12 +1357,14 @@ REGOLE_RAPIDE = [
     (r"download", ["ctrl", "j"], "Chrome"),
 ]
 
+
 def _normalizza_ora(ora_raw: str) -> str:
     o = ora_raw.strip().replace(".", ":")
     if ":" not in o:
         if len(o) <= 2:
             return f"{int(o):02d}:00"
     return o
+
 
 def _normalizza_posizione_finestra(pos_raw: str) -> str | None:
     p = pos_raw.lower().strip(" .!?")
@@ -1352,6 +1384,7 @@ def _normalizza_posizione_finestra(pos_raw: str) -> str | None:
         return "minimizza"
     return None
 
+
 def _esegui_scrittura_con_invio_opzionale(testo_da_scrivere: str) -> str:
     premi_invio = False
     pattern_invio = (
@@ -1364,7 +1397,6 @@ def _esegui_scrittura_con_invio_opzionale(testo_da_scrivere: str) -> str:
     if match_invio:
         premi_invio = True
         testo_da_scrivere = testo_da_scrivere[:match_invio.start()].strip()
-
     testo_da_scrivere = testo_da_scrivere.strip().strip('"').strip("'").strip("“”’")
     esito = scrivi_testo(testo_da_scrivere)
     if premi_invio:
@@ -1372,6 +1404,7 @@ def _esegui_scrittura_con_invio_opzionale(testo_da_scrivere: str) -> str:
         pyautogui.press("enter")
         esito += " e premuto Invio"
     return esito
+
 
 def router_rapido(richiesta: str) -> str | None:
     originale = richiesta.strip()
@@ -1382,6 +1415,14 @@ def router_rapido(richiesta: str) -> str | None:
 
     if "esplora file" in testo or "apri finder" in testo:
         return apri_applicazione("esplora file" if IS_WINDOWS else "Finder")
+
+    # OCR diretto richiesto dall'utente ("estrai/leggi/copia il testo dallo schermo")
+    if (
+        "ocr" in testo
+        or re.search(r"\b(estrai|copia|leggi)\b.*\btesto\b.*\b(schermo|immagine|schermata)\b", testo)
+    ):
+        vuole_copia = "senza copiar" not in testo
+        return leggi_testo_schermo(copia=vuole_copia)
 
     match_cal = re.search(
         r"(?:sposta|trascina|cambia)\s+(?:l['’]|il\s+|la\s+)?(.+?)\s+dall[ae]\s+(\d{1,2}(?:[:.]\d{2})?)\s+all[ae]\s+(\d{1,2}(?:[:.]\d{2})?)\b",
@@ -1413,7 +1454,6 @@ def router_rapido(richiesta: str) -> str | None:
         parti = re.split(r"\s+(?:e|poi)\s+|,\s*", originale, flags=re.IGNORECASE)
         risultati_win = []
         tutte_match = True
-
         for parte in parti:
             p = parte.strip(" .!?")
             m_pos = re.match(
@@ -1423,7 +1463,6 @@ def router_rapido(richiesta: str) -> str | None:
             m_max = re.match(r"^massimizza\s+(?:la\s+finestra\s+)?(.+)$", p, re.IGNORECASE)
             m_min = re.match(r"^(?:riduci\s+a\s+icona|minimizza)\s+(?:la\s+finestra\s+)?(.+)$", p, re.IGNORECASE)
             m_cen = re.match(r"^centra\s+(?:la\s+finestra\s+)?(.+)$", p, re.IGNORECASE)
-
             if m_pos:
                 app_n = m_pos.group(1).strip()
                 pos_n = _normalizza_posizione_finestra(m_pos.group(2))
@@ -1439,10 +1478,8 @@ def router_rapido(richiesta: str) -> str | None:
             elif m_cen:
                 risultati_win.append(sposta_finestra(m_cen.group(1).strip(), "centro"))
                 continue
-
             tutte_match = False
             break
-
         if tutte_match and risultati_win:
             return " ".join(risultati_win)
 
@@ -1459,7 +1496,6 @@ def router_rapido(richiesta: str) -> str | None:
                 pyautogui.press("enter")
                 return f"Ho aperto una nuova scheda e cercato '{frase}'."
             return f"Ho aperto una nuova scheda. {esito_testo}"
-
         match_dopo_verbo = re.search(
             r"(?:scrivi|digita|cerca)(?:\s+(?:nella|in)\s+(?:barra(?:\s+di\s+ricerca)?|ricerca))?\s+(.+)$",
             originale,
@@ -1486,11 +1522,11 @@ def router_rapido(richiesta: str) -> str | None:
             subprocess.Popen(["open", "x-apple.systempreferences:"])
         return "Ho aperto le Impostazioni di sistema."
 
-    è_composto = any(k in testo for k in ("scrivi", "digita", "cerca", "clicca", "invia", "invio", " poi ", ","))
-    if not è_composto:
+    e_composto = any(k in testo for k in ("scrivi", "digita", "cerca", "clicca", "invia", "invio", " poi ", ","))
+    if not e_composto:
         for pattern, tasti, finestra in REGOLE_RAPIDE:
             if re.search(pattern, testo):
-                win_target = ("Google Chrome" if (IS_MAC and finestra == "Chrome") else finestra)
+                win_target = "Google Chrome" if (IS_MAC and finestra == "Chrome") else finestra
                 return premi_scorciatoia(tasti, finestra=win_target)
 
     match_doppio_scrivi = re.match(
@@ -1552,12 +1588,13 @@ def router_rapido(richiesta: str) -> str | None:
         originale,
         re.IGNORECASE
     )
-    if match_apri and not è_composto:
+    if match_apri and not e_composto:
         nome_app = match_apri.group(1).strip(" .!?")
         if nome_app and " e " not in nome_app.lower() and " poi " not in nome_app.lower():
             return apri_applicazione(nome_app)
 
     return None
+
 
 def estrai_tool_call_testo(contenuto: str) -> tuple[str, dict] | None:
     if not contenuto:
@@ -1576,6 +1613,7 @@ def estrai_tool_call_testo(contenuto: str) -> tuple[str, dict] | None:
         return None
     return None
 
+
 # --- 2. STRUMENTI PER L'IA ---
 tools = [
     {
@@ -1587,6 +1625,17 @@ tools = [
                 "type": "object",
                 "properties": {"domanda": {"type": "string"}},
                 "required": ["domanda"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_testo_schermo",
+            "description": "Estrae e legge tutto il testo visibile sullo schermo tramite OCR nativo, copiandolo opzionalmente negli appunti.",
+            "parameters": {
+                "type": "object",
+                "properties": {"copia": {"type": "boolean"}}
             }
         }
     },
@@ -1744,6 +1793,7 @@ tools = [
 
 funzioni_disponibili = {
     "guarda_schermo": guarda_schermo,
+    "leggi_testo_schermo": leggi_testo_schermo,
     "clicca_elemento": clicca_elemento,
     "sposta_finestra": sposta_finestra,
     "trascina_elemento": trascina_elemento,
@@ -1757,12 +1807,14 @@ funzioni_disponibili = {
     "esegui_routine": esegui_routine,
 }
 
+
 # --- 3. MOTORE DI ESECUZIONE UNIFICATO ---
 def formato_scorciatoie() -> str:
     return "\n".join(
         f"- {app.upper()}: " + ", ".join(f"{a} = {'+'.join(t)}" for a, t in com.items())
         for app, com in SCORCIATOIE_APP.items()
     )
+
 
 def costruisci_prompt_sistema() -> str:
     ricordi = "\n".join(f"- {r}" for r in memoria_utente["ricordi"]) or "Nessun ricordo salvato."
@@ -1774,6 +1826,7 @@ def costruisci_prompt_sistema() -> str:
         "Se l'utente chiede più azioni nella stessa frase (es. spostare due finestre diverse), chiama TUTTI gli strumenti necessari in sequenza. "
         "Per aprire programmi o sezioni delle Impostazioni di sistema, usa 'apri_applicazione'. "
         "Per spostare, affiancare, massimizzare o minimizzare finestre usa 'sposta_finestra'. "
+        "Per estrarre o copiare testo dallo schermo tramite OCR usa 'leggi_testo_schermo'. "
         "Per spostare appuntamenti sul calendario trascinandoli usa 'trascina_elemento'. "
         "Per staccare una scheda di Chrome usa 'stacca_scheda_chrome'. "
         "Usa 'premi_scorciatoia' SOLO se l'azione richiesta è scritta ESATTAMENTE nell'elenco SCORCIATOIE RAPIDE qui sotto. "
@@ -1785,23 +1838,22 @@ def costruisci_prompt_sistema() -> str:
         f"ROUTINE: {routine}"
     )
 
+
 messaggi = [{"role": "system", "content": costruisci_prompt_sistema()}]
 lock_messaggi = threading.Lock()
 
+
 def elabora_richiesta(richiesta: str) -> str:
     t0 = time.perf_counter()
-
     risultato_rapido = router_rapido(richiesta)
     if risultato_rapido:
         dt = int((time.perf_counter() - t0) * 1000)
         print(f"[FAST {dt}ms] {risultato_rapido}")
         return risultato_rapido
-
     with lock_messaggi:
         messaggi[0]["content"] = costruisci_prompt_sistema()
         messaggi.append({"role": "user", "content": richiesta})
         snapshot_messaggi = list(messaggi)
-
     t_llm = time.perf_counter()
     risposta = client.chat.completions.create(
         model=MODELLO_TESTO,
@@ -1810,11 +1862,9 @@ def elabora_richiesta(richiesta: str) -> str:
         tools=tools
     )
     ms_llm = int((time.perf_counter() - t_llm) * 1000)
-
     messaggio_ia = risposta.choices[0].message
     with lock_messaggi:
         messaggi.append(messaggio_ia)
-
     if messaggio_ia.tool_calls:
         esiti = []
         for tool_call in messaggio_ia.tool_calls:
@@ -1831,7 +1881,6 @@ def elabora_richiesta(richiesta: str) -> str:
         dt = int((time.perf_counter() - t0) * 1000)
         print(f"[Tot: {dt}ms | LLM: {ms_llm}ms] " + " | ".join(esiti))
         return " ".join(esiti)
-
     fallback = estrai_tool_call_testo(messaggio_ia.content or "")
     if fallback:
         nome_fn, argomenti = fallback
@@ -1839,10 +1888,10 @@ def elabora_richiesta(richiesta: str) -> str:
         dt = int((time.perf_counter() - t0) * 1000)
         print(f"[Tot: {dt}ms | LLM: {ms_llm}ms] {risultato}")
         return str(risultato)
-
     dt = int((time.perf_counter() - t0) * 1000)
     print(f"[Tot: {dt}ms | LLM: {ms_llm}ms] {messaggio_ia.content}")
     return messaggio_ia.content or "Fatto."
+
 
 # --- MONITOR CPU E RAM NATIVO (WINDOWS E MACOS) ---
 class _MEMORYSTATUSEX(ctypes.Structure):
@@ -1858,13 +1907,17 @@ class _MEMORYSTATUSEX(ctypes.Structure):
         ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
     ]
 
+
 class _FILETIME(ctypes.Structure):
     _fields_ = [("dwLowDateTime", ctypes.c_ulong), ("dwHighDateTime", ctypes.c_ulong)]
+
 
 def _ft_to_int(ft: _FILETIME) -> int:
     return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
 
+
 _cpu_prev = (0, 0, 0)
+
 
 def _leggi_prestazioni_mac() -> tuple[int, float, float, int]:
     """Legge CPU e RAM su macOS senza dipendenze esterne."""
@@ -1872,10 +1925,8 @@ def _leggi_prestazioni_mac() -> tuple[int, float, float, int]:
         cores = os.cpu_count() or 1
         load1 = os.getloadavg()[0]
         cpu_pct = int(max(0, min(100, round((load1 / cores) * 100))))
-
         tot_bytes = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip())
         tot_gb = tot_bytes / (1024 ** 3)
-
         vm = subprocess.check_output(["vm_stat"], text=True)
         m_page = re.search(r"page size of (\d+) bytes", vm)
         page_size = int(m_page.group(1)) if m_page else 4096
@@ -1891,6 +1942,7 @@ def _leggi_prestazioni_mac() -> tuple[int, float, float, int]:
     except Exception:
         return 0, 0.0, 0.0, 0
 
+
 def leggi_prestazioni_pc() -> tuple[int, float, float, int]:
     """Ritorna (cpu_pct, ram_usata_gb, ram_tot_gb, ram_pct) su Windows o macOS."""
     global _cpu_prev
@@ -1898,24 +1950,22 @@ def leggi_prestazioni_pc() -> tuple[int, float, float, int]:
         return _leggi_prestazioni_mac()
     if not IS_WINDOWS:
         return 0, 0.0, 0.0, 0
-
     mem = _MEMORYSTATUSEX()
     mem.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem))
     tot_gb = mem.ullTotalPhys / (1024 ** 3)
     usata_gb = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024 ** 3)
     ram_pct = int(mem.dwMemoryLoad)
-
     idle, kernel, user = _FILETIME(), _FILETIME(), _FILETIME()
     ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
     i_now, k_now, u_now = _ft_to_int(idle), _ft_to_int(kernel), _ft_to_int(user)
     p_i, p_k, p_u = _cpu_prev
     _cpu_prev = (i_now, k_now, u_now)
-
     d_idle = i_now - p_i
     d_tot = (k_now - p_k) + (u_now - p_u)
     cpu_pct = int(max(0, min(100, round((1.0 - (d_idle / d_tot)) * 100)))) if d_tot > 0 else 0
     return cpu_pct, usata_gb, tot_gb, ram_pct
+
 
 # --- 4. INTERFACCIA NITRO CON LOGO FUTURISTICO, ROBOTTINO ANIMATO, CRONOLOGIA E CPU/RAM ---
 class NitroOverlay:
@@ -1934,12 +1984,10 @@ class NitroOverlay:
         self.root.attributes("-topmost", True)
         self.root.attributes("-alpha", 0.94)
         self.root.configure(bg="#09090b")
-
         self.larghezza = 580
         schermo_w = self.root.winfo_screenwidth()
         pos_x = int((schermo_w - self.larghezza) / 2)
         self.root.geometry(f"{self.larghezza}x140+{pos_x}+28")
-
         self._offset_x = 0
         self._offset_y = 0
         self._attivo = True
@@ -2034,7 +2082,7 @@ class NitroOverlay:
 
         self.lbl_risposta = tk.Label(
             container,
-            text="Di' \"Nitro\" o scrivi qui sotto.",
+            text='Di\' "Nitro" o scrivi qui sotto.',
             fg="#d4d4d8", bg="#111115", anchor="w", justify="left",
             wraplength=self.larghezza - 32, font=(FONT_UI, 9)
         )
@@ -2154,11 +2202,9 @@ class NitroOverlay:
         hd = dim * scala
         img = Image.new("RGB", (hd, hd), (17, 17, 21))
         d = ImageDraw.Draw(img, "RGBA")
-
         bob = math.sin(self._fase * 1.15) * (1.8 * scala)
         cx = hd / 2
         cy = hd / 2 + bob + 4
-
         sway = math.sin(self._fase * 0.9) * (1.8 * scala)
         ant_x = cx + sway
         ant_y = cy - 11.5 * scala
@@ -2167,12 +2213,10 @@ class NitroOverlay:
                   fill=self._hex_to_rgba(col, 90))
         d.ellipse([ant_x - 1.7 * scala, ant_y - 1.7 * scala, ant_x + 1.7 * scala, ant_y + 1.7 * scala],
                   fill=self._hex_to_rgba(col, 255))
-
         d.rounded_rectangle(
             [cx - 5.5 * scala, cy + 5.8 * scala, cx + 5.5 * scala, cy + 9.2 * scala],
             radius=int(2 * scala), fill=(30, 41, 59, 255), outline=self._hex_to_rgba(col, 160), width=int(0.9 * scala)
         )
-
         d.rounded_rectangle(
             [cx - 8.5 * scala, cy - 6.5 * scala, cx + 8.5 * scala, cy + 5.8 * scala],
             radius=int(4 * scala), fill=(24, 24, 32, 255), outline=self._hex_to_rgba(col, 230), width=int(1.3 * scala)
@@ -2181,7 +2225,6 @@ class NitroOverlay:
             [cx - 6.6 * scala, cy - 4.0 * scala, cx + 6.6 * scala, cy + 3.2 * scala],
             radius=int(2.2 * scala), fill=(9, 13, 22, 255)
         )
-
         col_occhio = self._hex_to_rgba(col, 255)
         if self._stato_visivo == "thinking":
             shift = math.sin(self._fase * 2.4) * (2.2 * scala)
@@ -2210,7 +2253,6 @@ class NitroOverlay:
                     r_y = 2.0 if self._stato_visivo == "listening" else 1.6
                     d.rounded_rectangle([ex - 1.4 * scala, ey - r_y * scala, ex + 1.4 * scala, ey + r_y * scala],
                                         radius=int(1.0 * scala), fill=col_occhio)
-
         img_liscia = img.resize((dim, dim), Image.Resampling.LANCZOS)
         self._robot_tk = ImageTk.PhotoImage(img_liscia)
         self.lbl_robot.config(image=self._robot_tk)
@@ -2218,26 +2260,21 @@ class NitroOverlay:
     def _anima_logo(self):
         if not self._attivo:
             return
-
         scala = 4
         dim = 54
         hd = dim * scala
         cx = cy = hd / 2
         col = self.COLORI_STATO.get(self._stato_visivo, "#38bdf8")
-
         vel_rot = 2.2 if self._stato_visivo == "idle" else (8.5 if self._stato_visivo == "thinking" else 5.2)
         vel_pulse = 0.09 if self._stato_visivo == "idle" else (0.28 if self._stato_visivo in ("listening", "speaking") else 0.18)
         self._angolo = (self._angolo + vel_rot) % 360
         self._fase += vel_pulse
         pulso = math.sin(self._fase) * (1.8 if self._stato_visivo == "idle" else 3.2)
-
         img = Image.new("RGB", (hd, hd), (17, 17, 21))
         draw = ImageDraw.Draw(img, "RGBA")
-
         for r_g, a_g in ((24, 24), (19, 36), (13, 52), (8, 80)):
             rg = (r_g + pulso * 0.35) * scala
             draw.ellipse([cx - rg, cy - rg, cx + rg, cy + rg], fill=self._hex_to_rgba(col, a_g))
-
         r_tick_in = 22.8 * scala
         r_tick_out = 25.0 * scala
         for i in range(18):
@@ -2246,7 +2283,6 @@ class NitroOverlay:
             p2 = (cx + math.cos(ang) * r_tick_out, cy + math.sin(ang) * r_tick_out)
             alpha_t = 210 if i % 3 == 0 else 75
             draw.line([p1, p2], fill=self._hex_to_rgba(col, alpha_t), width=int((1.4 if i % 3 == 0 else 0.8) * scala))
-
         r1 = 19.6 * scala
         for i in range(3):
             start = (self._angolo + i * 120) % 360
@@ -2258,13 +2294,11 @@ class NitroOverlay:
             ty = cy + math.sin(tip_ang) * r1
             draw.ellipse([tx - 1.9 * scala, ty - 1.9 * scala, tx + 1.9 * scala, ty + 1.9 * scala],
                          fill=(255, 255, 255, 235))
-
         r_mid = 14.5 * scala
         for i in range(2):
             start = (-self._angolo * 1.45 + i * 180) % 360
             draw.arc([cx - r_mid, cy - r_mid, cx + r_mid, cy + r_mid], start=start, end=start + 105,
                      fill=self._hex_to_rgba(col, 195), width=int(1.6 * scala))
-
         r_hex = (8.8 + pulso * 0.25) * scala
         punti_hex = [
             (
@@ -2274,18 +2308,14 @@ class NitroOverlay:
             for i in range(6)
         ]
         draw.polygon(punti_hex, outline=self._hex_to_rgba(col, 235), width=int(1.4 * scala))
-
         r_core = max(3.5, 4.8 + pulso * 0.3) * scala
         draw.ellipse([cx - r_core, cy - r_core, cx + r_core, cy + r_core], fill=self._hex_to_rgba(col, 255))
         r_hot = r_core * 0.52
         draw.ellipse([cx - r_hot, cy - r_hot, cx + r_hot, cy + r_hot], fill=(255, 255, 255, 245))
-
         img_liscia = img.resize((dim, dim), Image.Resampling.LANCZOS)
         self._logo_tk = ImageTk.PhotoImage(img_liscia)
         self.lbl_logo.config(image=self._logo_tk)
-
         self._disegna_robot(col)
-
         self.root.after(33, self._anima_logo)
 
     def _attiva_ascolto_manuale(self):
@@ -2324,32 +2354,26 @@ class NitroOverlay:
             self._soglia_mic = calibra_soglia_mic(durata=0.8)
             print(f"[MIC] Soglia calibrata: {self._soglia_mic:.0f}")
             self._imposta_stato("idle", "In attesa ('Nitro')")
-
             while self._attivo:
                 if voce_nitro.sta_parlando or self._in_ascolto_comando:
                     time.sleep(0.15)
                     continue
-
                 audio = registra_frase(
                     self._soglia_mic, timeout=3.0, max_durata=6.0, pausa_fine=0.65,
                     stop_check=lambda: not self._attivo or voce_nitro.sta_parlando or self._in_ascolto_comando
                 )
                 if audio is None or voce_nitro.sta_parlando:
                     continue
-
                 try:
                     testo = r.recognize_google(audio, language="it-IT").strip()
                     basso = testo.lower()
                 except (sr.UnknownValueError, sr.RequestError):
                     continue
-
                 match_wake = next((w for w in WAKE_WORDS if w in basso), None)
                 if not match_wake:
                     continue
-
                 pos = basso.find(match_wake)
                 comando = testo[pos + len(match_wake):].strip(" ,.!?:;")
-
                 if comando:
                     self._esegui_richiesta(comando)
                 else:
@@ -2416,6 +2440,7 @@ class NitroOverlay:
 
     def avvia(self):
         self.root.mainloop()
+
 
 if __name__ == "__main__":
     preriscalda_modello(MODELLO_TESTO, keep_alive="30m")
