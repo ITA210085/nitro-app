@@ -27,6 +27,7 @@ try:
     TTS_DISPONIBILE = True
 except Exception:
     TTS_DISPONIBILE = False
+
 try:
     import sounddevice as sd
     import speech_recognition as sr
@@ -340,6 +341,7 @@ PAGINE_IMPOSTAZIONI_WIN = {
     "update": "ms-settings:windowsupdate",
     "impostazioni": "ms-settings:",
 }
+
 PAGINE_IMPOSTAZIONI_MAC = {
     "sfondo": "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension",
     "bluetooth": "x-apple.systempreferences:com.apple.BluetoothSettings",
@@ -559,10 +561,8 @@ def rileva_finestra_al_punto(x: int, y: int) -> str:
     if IS_WINDOWS:
         try:
             user32 = ctypes.windll.user32
-
             class POINT(ctypes.Structure):
                 _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-
             hwnd = user32.WindowFromPoint(POINT(int(x), int(y)))
             if hwnd:
                 GA_ROOT = 2
@@ -1285,6 +1285,14 @@ def esegui_routine(nome_routine: str):
 CARTELLA_3D = os.path.join(CARTELLA_DATI, "modelli_3d")
 os.makedirs(CARTELLA_3D, exist_ok=True)
 
+THREE_MIN_OK = (
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
+)
+ORBIT_CONTROLS_OK = (
+    '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/'
+    'examples/js/controls/OrbitControls.js"></script>'
+)
+
 
 def _nome_file_sicuro(testo: str, prefisso: str = "modello_3d") -> str:
     pulito = re.sub(r"[^a-zA-Z0-9]+", "_", testo.lower()).strip("_")
@@ -1294,6 +1302,46 @@ def _nome_file_sicuro(testo: str, prefisso: str = "modello_3d") -> str:
 def _pulisci_blocco_codice(testo: str) -> str:
     match = re.search(r"```(?:html|scad|openscad)?\s*(.*?)```", testo, re.DOTALL | re.IGNORECASE)
     return match.group(1).strip() if match else testo.strip()
+
+
+def _sistema_html_threejs(html: str) -> str:
+    """Forza script classici funzionanti di Three.js r128 e OrbitControls."""
+    html = re.sub(
+        r'<script[^>]*type=["\']module["\'][^>]*>',
+        "<script>",
+        html,
+        flags=re.IGNORECASE,
+    )
+    html = re.sub(r"^\s*import\s+.*?;\s*$", "", html, flags=re.MULTILINE)
+    html = re.sub(
+        r"<script[^>]*OrbitControls\.js[^>]*></script>",
+        ORBIT_CONTROLS_OK,
+        html,
+        flags=re.IGNORECASE,
+    )
+    html = re.sub(
+        r"<script[^>]*three(?:\.min)?\.js[^>]*></script>",
+        THREE_MIN_OK,
+        html,
+        flags=re.IGNORECASE,
+    )
+    if "OrbitControls" in html and "examples/js/controls/OrbitControls.js" not in html:
+        if THREE_MIN_OK in html:
+            html = html.replace(THREE_MIN_OK, f"{THREE_MIN_OK}\n{ORBIT_CONTROLS_OK}", 1)
+        elif "</head>" in html:
+            html = html.replace("</head>", f"{THREE_MIN_OK}\n{ORBIT_CONTROLS_OK}\n</head>", 1)
+    if "three.min.js" not in html:
+        if "</head>" in html:
+            html = html.replace("</head>", f"{THREE_MIN_OK}\n{ORBIT_CONTROLS_OK}\n</head>", 1)
+        elif "<body" in html.lower():
+            html = re.sub(
+                r"(<body[^>]*>)",
+                r"\1\n" + THREE_MIN_OK + "\n" + ORBIT_CONTROLS_OK,
+                html,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+    return html
 
 
 def _trova_openscad() -> str | None:
@@ -1313,9 +1361,13 @@ def _trova_openscad() -> str | None:
 def genera_3d_threejs(descrizione: str) -> str:
     """Genera una scena 3D interattiva in HTML + Three.js e la apre nel browser."""
     prompt = (
-        f"Scrivi un singolo file HTML completo con Three.js (da CDN) e OrbitControls "
-        f"che mostri un modello 3D semplice e riconoscibile di: {descrizione}. "
-        f"Aggiungi luci, sfondo scuro e rotazione con il mouse. "
+        f"Scrivi un singolo file HTML completo con Three.js r128 e OrbitControls "
+        f"che mostri un modello 3D semplice, illuminato e riconoscibile di: {descrizione}. "
+        f"Usa SOLO tag <script> classici (NON type=\"module\" e NON import/export) con ESATTAMENTE questi due link CDN:\n"
+        f"{THREE_MIN_OK}\n"
+        f"{ORBIT_CONTROLS_OK}\n"
+        f"Usa 'new THREE.OrbitControls(camera, renderer.domElement)'. "
+        f"Aggiungi luci (AmbientLight + DirectionalLight), sfondo scuro (#111827) e camera posizionata bene. "
         f"Restituisci SOLO il codice HTML, senza spiegazioni."
     )
     risposta = client.chat.completions.create(
@@ -1326,11 +1378,13 @@ def genera_3d_threejs(descrizione: str) -> str:
     html = _pulisci_blocco_codice(risposta.choices[0].message.content or "")
     if "<html" not in html.lower() and "<script" not in html.lower():
         return "Non sono riuscito a generare un codice HTML valido per il modello 3D."
+    html = _sistema_html_threejs(html)
     nome = _nome_file_sicuro(descrizione, "modello_3d")
     percorso_html = os.path.join(CARTELLA_3D, f"{nome}.html")
     with open(percorso_html, "w", encoding="utf-8") as f:
         f.write(html)
-    webbrowser.open(f"file://{percorso_html}")
+    url_file = "file:///" + os.path.abspath(percorso_html).replace("\\", "/").lstrip("/")
+    webbrowser.open(url_file)
     return f"Ho creato e aperto il modello 3D di '{descrizione}' nel browser."
 
 
@@ -1428,7 +1482,6 @@ def _esegui_scrittura_con_invio_opzionale(testo_da_scrivere: str) -> str:
 def router_rapido(richiesta: str) -> str | None:
     originale = richiesta.strip()
     testo = originale.lower()
-
     match_stl = re.search(
         r"(?:crea|genera|esporta|fai|disegna)\s+(?:un\s+)?(?:file\s+)?(?:stl|openscad)\s+(?:di|per|con|di\s+un|di\s+una)?\s*(.+)$",
         originale,
@@ -1438,7 +1491,6 @@ def router_rapido(richiesta: str) -> str | None:
         oggetto = match_stl.group(1).strip(" .!?")
         if oggetto:
             return genera_stl_openscad(oggetto)
-
     match_3d = re.search(
         r"(?:disegna|crea|genera|fai)\s+(?:in\s+3d|un\s+modello\s+3d(?:\s+di)?)\s+(.+)$",
         originale,
@@ -1448,7 +1500,6 @@ def router_rapido(richiesta: str) -> str | None:
         oggetto = match_3d.group(1).strip(" .!?")
         if oggetto:
             return genera_3d_threejs(oggetto)
-
     if "mostra desktop" in testo or "mostra scrivania" in testo:
         return premi_scorciatoia(["win", "d"] if IS_WINDOWS else ["f11"])
     if "esplora file" in testo or "apri finder" in testo:
