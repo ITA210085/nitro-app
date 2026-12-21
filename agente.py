@@ -1281,17 +1281,9 @@ def esegui_routine(nome_routine: str):
     return f"Routine '{nome_routine}' avviata."
 
 
-# --- GENERAZIONE 3D (THREE.JS & OPENSCAD -> STL) ---
+# --- GENERAZIONE 3D (THREE.JS TEMPLATE FISSO & OPENSCAD -> STL) ---
 CARTELLA_3D = os.path.join(CARTELLA_DATI, "modelli_3d")
 os.makedirs(CARTELLA_3D, exist_ok=True)
-
-THREE_MIN_OK = (
-    '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
-)
-ORBIT_CONTROLS_OK = (
-    '<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/'
-    'examples/js/controls/OrbitControls.js"></script>'
-)
 
 
 def _nome_file_sicuro(testo: str, prefisso: str = "modello_3d") -> str:
@@ -1300,48 +1292,10 @@ def _nome_file_sicuro(testo: str, prefisso: str = "modello_3d") -> str:
 
 
 def _pulisci_blocco_codice(testo: str) -> str:
-    match = re.search(r"```(?:html|scad|openscad)?\s*(.*?)```", testo, re.DOTALL | re.IGNORECASE)
-    return match.group(1).strip() if match else testo.strip()
-
-
-def _sistema_html_threejs(html: str) -> str:
-    """Forza script classici funzionanti di Three.js r128 e OrbitControls."""
-    html = re.sub(
-        r'<script[^>]*type=["\']module["\'][^>]*>',
-        "<script>",
-        html,
-        flags=re.IGNORECASE,
-    )
-    html = re.sub(r"^\s*import\s+.*?;\s*$", "", html, flags=re.MULTILINE)
-    html = re.sub(
-        r"<script[^>]*OrbitControls\.js[^>]*></script>",
-        ORBIT_CONTROLS_OK,
-        html,
-        flags=re.IGNORECASE,
-    )
-    html = re.sub(
-        r"<script[^>]*three(?:\.min)?\.js[^>]*></script>",
-        THREE_MIN_OK,
-        html,
-        flags=re.IGNORECASE,
-    )
-    if "OrbitControls" in html and "examples/js/controls/OrbitControls.js" not in html:
-        if THREE_MIN_OK in html:
-            html = html.replace(THREE_MIN_OK, f"{THREE_MIN_OK}\n{ORBIT_CONTROLS_OK}", 1)
-        elif "</head>" in html:
-            html = html.replace("</head>", f"{THREE_MIN_OK}\n{ORBIT_CONTROLS_OK}\n</head>", 1)
-    if "three.min.js" not in html:
-        if "</head>" in html:
-            html = html.replace("</head>", f"{THREE_MIN_OK}\n{ORBIT_CONTROLS_OK}\n</head>", 1)
-        elif "<body" in html.lower():
-            html = re.sub(
-                r"(<body[^>]*>)",
-                r"\1\n" + THREE_MIN_OK + "\n" + ORBIT_CONTROLS_OK,
-                html,
-                count=1,
-                flags=re.IGNORECASE,
-            )
-    return html
+    match = re.search(r"```(?:js|javascript|html|scad|openscad)?\s*(.*?)```", testo, re.DOTALL | re.IGNORECASE)
+    codice = match.group(1).strip() if match else testo.strip()
+    codice = re.sub(r"</?script[^>]*>", "", codice, flags=re.IGNORECASE).strip()
+    return codice
 
 
 def _trova_openscad() -> str | None:
@@ -1358,33 +1312,144 @@ def _trova_openscad() -> str | None:
     return None
 
 
+def _costruisci_html_threejs(titolo: str, codice_modello_js: str) -> str:
+    titolo_sicuro = titolo.replace("<", "<").replace(">", ">")
+    return f"""<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{titolo_sicuro} — Nitro 3D</title>
+  <style>
+    body {{ margin: 0; overflow: hidden; background: #090b10; font-family: system-ui, sans-serif; color: #e5e7eb; }}
+    #info {{
+      position: fixed; left: 14px; bottom: 14px;
+      background: rgba(17, 20, 29, 0.8); border: 1px solid rgba(255,255,255,0.12);
+      padding: 8px 12px; border-radius: 10px; font-size: 13px;
+    }}
+    #errore {{
+      position: fixed; top: 14px; left: 14px; right: 14px; display: none;
+      background: rgba(127, 29, 29, 0.92); border: 1px solid #ef4444;
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; white-space: pre-wrap;
+    }}
+  </style>
+</head>
+<body>
+  <div id="info"><strong>{titolo_sicuro}</strong> · Trascina per ruotare · Rotella per zoom</div>
+  <div id="errore"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090b10);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(4.5, 3.2, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({{ antialias: true }});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.4;
+
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+    keyLight.position.set(6, 10, 7);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x818cf8, 0.45);
+    rimLight.position.set(-6, 3, -6);
+    scene.add(rimLight);
+
+    scene.add(new THREE.GridHelper(10, 20, 0x334155, 0x1e293b));
+
+    const modello = new THREE.Group();
+    try {{
+{codice_modello_js}
+    }} catch (err) {{
+      const box = document.getElementById("errore");
+      box.style.display = "block";
+      box.textContent = "Errore nel codice 3D generato: " + err.message;
+    }}
+    scene.add(modello);
+
+    // Centra il modello sopra la griglia e adatta la camera alle sue dimensioni
+    const bounds = new THREE.Box3().setFromObject(modello);
+    if (!bounds.isEmpty()) {{
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      bounds.getSize(size);
+      bounds.getCenter(center);
+      modello.position.x -= center.x;
+      modello.position.z -= center.z;
+      modello.position.y -= bounds.min.y;
+
+      const maxDim = Math.max(size.x, size.y, size.z, 1);
+      const dist = maxDim * 2.1;
+      camera.position.set(dist * 0.85, maxDim * 0.9, dist);
+      controls.target.set(0, size.y * 0.5, 0);
+      controls.update();
+    }}
+
+    window.addEventListener("resize", () => {{
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }});
+
+    (function animate() {{
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }})();
+  </script>
+</body>
+</html>
+"""
+
+
 def genera_3d_threejs(descrizione: str) -> str:
-    """Genera una scena 3D interattiva in HTML + Three.js e la apre nel browser."""
+    """Genera un modello 3D interattivo usando un template HTML + Three.js r128 fisso."""
     prompt = (
-        f"Scrivi un singolo file HTML completo con Three.js r128 e OrbitControls "
-        f"che mostri un modello 3D semplice, illuminato e riconoscibile di: {descrizione}. "
-        f"Usa SOLO tag <script> classici (NON type=\"module\" e NON import/export) con ESATTAMENTE questi due link CDN:\n"
-        f"{THREE_MIN_OK}\n"
-        f"{ORBIT_CONTROLS_OK}\n"
-        f"Usa 'new THREE.OrbitControls(camera, renderer.domElement)'. "
-        f"Aggiungi luci (AmbientLight + DirectionalLight), sfondo scuro (#111827) e camera posizionata bene. "
-        f"Restituisci SOLO il codice HTML, senza spiegazioni."
+        f"Costruisci un modello 3D pulito e riconoscibile di: '{descrizione}'.\n"
+        "Le variabili `THREE` (r128) e `const modello = new THREE.Group();` esistono già.\n"
+        "REGOLE:\n"
+        "- Scrivi SOLO il codice JavaScript che crea le mesh e le aggiunge a `modello.add(...)`.\n"
+        "- Usa SOLO le primitive che servono davvero all'oggetto (non usarle tutte per forza).\n"
+        "- Non mettere tutte le forme in (0,0,0): calcola sempre `position.y` in modo che i pezzi si appoggino uno sull'altro (asse Y verso l'alto, terra a y=0).\n"
+        "- Usa colori realistici e sobri (niente rosso/verde/giallo neon tutti insieme).\n"
+        "- Non scrivere HTML, scene, camera, renderer, luci, OrbitControls o animate.\n\n"
+        "ESEMPIO DI COME IMPILARE BENE I PEZZI (semaforo):\n"
+        "const matBase = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.3 });\n"
+        "const matLuce = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, emissive: 0x115522 });\n"
+        "const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 3, 16), matBase);\n"
+        "palo.position.y = 1.5;\n"
+        "modello.add(palo);\n"
+        "const cassa = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.4), matBase);\n"
+        "cassa.position.y = 3.7;\n"
+        "modello.add(cassa);\n"
+        "const lente = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), matLuce);\n"
+        "lente.position.set(0, 3.7, 0.2);\n"
+        "modello.add(lente);\n"
     )
     risposta = client.chat.completions.create(
         model=MODELLO_TESTO,
-        temperature=0.2,
+        temperature=0.15,
         messages=[{"role": "user", "content": prompt}],
     )
-    html = _pulisci_blocco_codice(risposta.choices[0].message.content or "")
-    if "<html" not in html.lower() and "<script" not in html.lower():
-        return "Non sono riuscito a generare un codice HTML valido per il modello 3D."
-    html = _sistema_html_threejs(html)
+    codice_js = _pulisci_blocco_codice(risposta.choices[0].message.content or "")
+    if "modello.add" not in codice_js or "THREE." not in codice_js:
+        return "Non sono riuscito a generare un modello 3D valido."
+    html = _costruisci_html_threejs(descrizione, codice_js)
     nome = _nome_file_sicuro(descrizione, "modello_3d")
     percorso_html = os.path.join(CARTELLA_3D, f"{nome}.html")
     with open(percorso_html, "w", encoding="utf-8") as f:
         f.write(html)
-    url_file = "file:///" + os.path.abspath(percorso_html).replace("\\", "/").lstrip("/")
-    webbrowser.open(url_file)
+    webbrowser.open(f"file://{percorso_html}")
     return f"Ho creato e aperto il modello 3D di '{descrizione}' nel browser."
 
 
@@ -1395,7 +1460,7 @@ def genera_stl_openscad(descrizione: str) -> str:
         return "OpenSCAD non è installato. Installalo per esportare i file STL."
     prompt = (
         f"Scrivi SOLO codice OpenSCAD valido (senza commenti né testo extra) "
-        f"per creare un modello 3D stampabile di: {descrizione}. "
+        f"per creare un modello 3D stampabile e composto da più parti di: {descrizione}. "
         f"Usa solo primitive standard: cube, cylinder, sphere, translate, rotate, union, difference."
     )
     risposta = client.chat.completions.create(
@@ -1404,6 +1469,8 @@ def genera_stl_openscad(descrizione: str) -> str:
         messages=[{"role": "user", "content": prompt}],
     )
     scad = _pulisci_blocco_codice(risposta.choices[0].message.content or "")
+    if "$fn" not in scad:
+        scad = "$fn = 32;\n" + scad
     nome = _nome_file_sicuro(descrizione, "modello_stl")
     file_scad = os.path.join(CARTELLA_3D, f"{nome}.scad")
     file_stl = os.path.join(CARTELLA_3D, f"{nome}.stl")
