@@ -1,5 +1,6 @@
 from array import array
 import base64
+from collections import deque
 from contextlib import nullcontext
 import ctypes
 import io
@@ -294,6 +295,12 @@ SCORCIATOIE_APP = {
         "cronologia": ["ctrl", "h"],
         "download": ["ctrl", "j"],
     },
+    "spotify": {
+        "cerca brano o artista": ["ctrl", "k"],
+        "riproduci o pausa": ["space"],
+        "brano successivo": ["ctrl", "right"],
+        "brano precedente": ["ctrl", "left"],
+    },
     "shapr3d": {
         "nuovo progetto": ["ctrl", "n"],
         "chiudi progetto": ["ctrl", "w"],
@@ -421,11 +428,15 @@ class SchermoCache:
             img = Image.frombytes("RGB", cattura.size, cattura.bgra, "raw", "BGRX")
             return img, area
 
-    def cattura_fresca(self) -> Image.Image:
+    def cattura_fresca(self) -> tuple[Image.Image, dict]:
         with mss.MSS() as sct:
             area = dict(sct.monitors[0])
             cattura = sct.grab(area)
-            return Image.frombytes("RGB", cattura.size, cattura.bgra, "raw", "BGRX")
+            img = Image.frombytes("RGB", cattura.size, cattura.bgra, "raw", "BGRX")
+            with self._lock:
+                self._ultimo_frame = img
+                self._area_totale = area
+            return img, area
 
     def ferma(self):
         self._attivo = False
@@ -561,8 +572,10 @@ def rileva_finestra_al_punto(x: int, y: int) -> str:
     if IS_WINDOWS:
         try:
             user32 = ctypes.windll.user32
+
             class POINT(ctypes.Structure):
                 _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
             hwnd = user32.WindowFromPoint(POINT(int(x), int(y)))
             if hwnd:
                 GA_ROOT = 2
@@ -653,10 +666,10 @@ def esegui_clic_intelligente(x: int, y: int, doppio_clic: bool = False) -> tuple
             y_target = max(0, y + offset_y)
             esegui_clic_reale(x, y_target, doppio_clic=True)
             return x, y_target, f"regola '{app_key}' (dy={offset_y})"
-    img_prima = schermo_cache.cattura_fresca()
+    img_prima, _ = schermo_cache.cattura_fresca()
     esegui_clic_reale(x, y, doppio_clic=True)
     time.sleep(0.45)
-    img_dopo = schermo_cache.cattura_fresca()
+    img_dopo, _ = schermo_cache.cattura_fresca()
     if _schermo_cambiato(img_prima, img_dopo):
         return x, y, "doppio clic diretto (riuscito)"
     y_sopra = max(0, y - 70)
@@ -664,8 +677,11 @@ def esegui_clic_intelligente(x: int, y: int, doppio_clic: bool = False) -> tuple
     return x, y_sopra, "fallback miniatura sopra (dy=-70)"
 
 
-def cattura_tutti_schermi(max_dim: int = 1024) -> tuple[Image.Image, str, dict]:
-    img_originale, area_totale = schermo_cache.ottieni_frame()
+def cattura_tutti_schermi(max_dim: int = 1024, fresca: bool = False) -> tuple[Image.Image, str, dict]:
+    if fresca:
+        img_originale, area_totale = schermo_cache.cattura_fresca()
+    else:
+        img_originale, area_totale = schermo_cache.ottieni_frame()
     img_ridotta = img_originale.copy()
     img_ridotta.thumbnail((max_dim, max_dim))
     buffer = io.BytesIO()
@@ -794,13 +810,16 @@ def _ocr_macos_nativo(percorso_img: str, larghezza: int, altezza: int) -> list[d
         return []
 
 
-def cerca_testo_ocr(descrizione: str) -> tuple[int, int, str] | None:
+def cerca_testo_ocr(descrizione: str, fresca: bool = False) -> tuple[int, int, str] | None:
     if not OCR_DISPONIBILE:
         return None
     termini_ricerca = estrai_termini_ricerca(descrizione)
     if not termini_ricerca:
         return None
-    img_originale, area_totale = schermo_cache.ottieni_frame()
+    if fresca:
+        img_originale, area_totale = schermo_cache.cattura_fresca()
+    else:
+        img_originale, area_totale = schermo_cache.ottieni_frame()
     w_orig, h_orig = img_originale.size
     tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
     tmp_path = tmp.name
@@ -909,23 +928,29 @@ def chiedi_numero_casella(img_b64: str, descrizione: str, max_num: int) -> int |
     return None
 
 
-def _trova_coordinate_elemento(descrizione: str) -> tuple[int, int, str] | None:
-    """Trova (x, y, nome) di un elemento su schermo usando UIA -> OCR -> Griglia."""
+def _trova_coordinate_elemento(descrizione: str, forza_screenshot: bool = False) -> tuple[int, int, str] | None:
+    """Trova (x, y, nome) di un elemento su schermo usando UIA -> OCR -> Griglia visiva."""
     desc_lower = descrizione.lower()
-    salta_uia = any(k in desc_lower for k in ("gemini", "nuova chat", "chat", "chiedi", "14:", "15:", "16:", "17:", "18:", "19:", "20:", "08:", "09:", "10:", "11:", "12:", "13:"))
+    salta_uia = forza_screenshot or any(
+        k in desc_lower for k in (
+            "gemini", "nuova chat", "chat", "chiedi", "play", "riproduci", "spotify",
+            "14:", "15:", "16:", "17:", "18:", "19:", "20:", "08:", "09:", "10:", "11:", "12:", "13:"
+        )
+    )
     if IS_WINDOWS and not salta_uia:
         t_uia = time.perf_counter()
         trovato_uia = cerca_controllo_windows(descrizione)
         if trovato_uia:
             print(f"[UIA {int((time.perf_counter() - t_uia) * 1000)}ms] {trovato_uia[2]} ({trovato_uia[0]}, {trovato_uia[1]})")
             return trovato_uia
-    t_ocr = time.perf_counter()
-    trovato_ocr = cerca_testo_ocr(descrizione)
-    if trovato_ocr:
-        print(f"[OCR {int((time.perf_counter() - t_ocr) * 1000)}ms] {trovato_ocr[2]} ({trovato_ocr[0]}, {trovato_ocr[1]})")
-        return trovato_ocr
+    if not forza_screenshot:
+        t_ocr = time.perf_counter()
+        trovato_ocr = cerca_testo_ocr(descrizione, fresca=True)
+        if trovato_ocr:
+            print(f"[OCR {int((time.perf_counter() - t_ocr) * 1000)}ms] {trovato_ocr[2]} ({trovato_ocr[0]}, {trovato_ocr[1]})")
+            return trovato_ocr
     t_griglia = time.perf_counter()
-    img_originale, area_totale = schermo_cache.ottieni_frame()
+    img_originale, area_totale = schermo_cache.cattura_fresca()
     w_orig, h_orig = img_originale.size
     img_lavoro = img_originale.copy()
     img_lavoro.thumbnail((1600, 1600))
@@ -957,7 +982,7 @@ def _trova_coordinate_elemento(descrizione: str) -> tuple[int, int, str] | None:
 
 
 def guarda_schermo(domanda: str):
-    _, img_b64, _ = cattura_tutti_schermi(max_dim=1024)
+    _, img_b64, _ = cattura_tutti_schermi(max_dim=1024, fresca=True)
     analisi = client.chat.completions.create(
         model=MODELLO_VISIONE,
         temperature=0.2,
@@ -975,14 +1000,20 @@ def guarda_schermo(domanda: str):
     return analisi.choices[0].message.content
 
 
-def clicca_elemento(descrizione: str, doppio_clic: bool = False):
-    trovato = _trova_coordinate_elemento(descrizione)
+def clicca_elemento(descrizione: str, doppio_clic: bool = False, forza_screenshot: bool = False):
+    trovato = _trova_coordinate_elemento(descrizione, forza_screenshot=forza_screenshot)
     if not trovato:
         return f"Non sono riuscito a trovare '{descrizione}'."
     x_reale, y_reale, nome_reale = trovato
     xf, yf, nota = esegui_clic_intelligente(x_reale, y_reale, doppio_clic=doppio_clic)
     print(f"[CLIC] {nome_reale} ({xf}, {yf}) - {nota}")
     return f"Fatto, ho cliccato su '{nome_reale}'."
+
+
+def attendi(secondi: float = 1.5) -> str:
+    durata = max(0.1, min(10.0, float(secondi)))
+    time.sleep(durata)
+    return f"Ho atteso {durata:.1f} secondi."
 
 
 # --- GESTIONE FINESTRE, DRAG & DROP E SCHEDE CHROME ---
@@ -1192,6 +1223,7 @@ def apri_applicazione(nome: str):
             "chrome": "Google Chrome",
             "vscode": "Visual Studio Code",
             "impostazioni": "System Settings",
+            "spotify": "Spotify",
         }
         nome_mac = mappa_app_mac.get(chiave, nome)
         try:
@@ -1240,6 +1272,52 @@ def apri_applicazione(nome: str):
 def scrivi_testo(testo: str):
     pyautogui.write(testo, interval=0.015)
     return f"Ho scritto: '{testo}'"
+
+
+def riproduci_su_spotify(brano: str) -> str:
+    """Apre Spotify, cerca il brano nella barra di ricerca, fa uno screenshot e clicca sul risultato per riprodurlo."""
+    brano = brano.strip().strip('"').strip("'").strip("“”’")
+    if not brano:
+        return "Non mi hai detto che brano riprodurre."
+
+    gia_aperta = porta_in_primo_piano("Spotify")
+    if not gia_aperta:
+        apri_applicazione("Spotify")
+        for _ in range(14):
+            time.sleep(0.5)
+            if porta_in_primo_piano("Spotify"):
+                break
+        time.sleep(1.8)
+    else:
+        time.sleep(0.4)
+
+    premi_scorciatoia(["ctrl", "k"], finestra="Spotify")
+    time.sleep(0.45)
+    premi_scorciatoia(["ctrl", "a"])
+    time.sleep(0.08)
+    scrivi_testo(brano)
+    time.sleep(0.25)
+    pyautogui.press("enter")
+    time.sleep(2.0)
+
+    trovato_play = _trova_coordinate_elemento(
+        f"pulsante verde play o tasto riproduci del primo risultato per '{brano}' su Spotify",
+        forza_screenshot=True,
+    )
+    if trovato_play:
+        x_reale, y_reale, _ = trovato_play
+        esegui_clic_reale(x_reale, y_reale, doppio_clic=False)
+        print(f"[SPOTIFY] Clic su play ({x_reale}, {y_reale}) per '{brano}'")
+        return f"Ho cercato '{brano}' su Spotify e avviato la riproduzione."
+
+    trovato_titolo = _trova_coordinate_elemento(brano, forza_screenshot=False)
+    if trovato_titolo:
+        x_reale, y_reale, nome = trovato_titolo
+        esegui_clic_reale(x_reale, y_reale, doppio_clic=True)
+        print(f"[SPOTIFY] Doppio clic su '{nome}' ({x_reale}, {y_reale})")
+        return f"Ho cercato '{brano}' su Spotify e avviato la riproduzione."
+
+    return f"Ho aperto Spotify e cercato '{brano}', ma non ho trovato il pulsante play nello screenshot."
 
 
 def salva_ricordo(informazione: str):
@@ -1342,21 +1420,17 @@ def _costruisci_html_threejs(titolo: str, codice_modello_js: str) -> str:
   <script>
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x090b10);
-
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
     camera.position.set(4.5, 3.2, 5.5);
-
     const renderer = new THREE.WebGLRenderer({{ antialias: true }});
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     document.body.appendChild(renderer.domElement);
-
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.autoRotate = true;
     controls.autoRotateSpeed = 1.4;
-
     scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9));
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
     keyLight.position.set(6, 10, 7);
@@ -1364,9 +1438,7 @@ def _costruisci_html_threejs(titolo: str, codice_modello_js: str) -> str:
     const rimLight = new THREE.DirectionalLight(0x818cf8, 0.45);
     rimLight.position.set(-6, 3, -6);
     scene.add(rimLight);
-
     scene.add(new THREE.GridHelper(10, 20, 0x334155, 0x1e293b));
-
     const modello = new THREE.Group();
     try {{
 {codice_modello_js}
@@ -1376,8 +1448,6 @@ def _costruisci_html_threejs(titolo: str, codice_modello_js: str) -> str:
       box.textContent = "Errore nel codice 3D generato: " + err.message;
     }}
     scene.add(modello);
-
-    // Centra il modello sopra la griglia e adatta la camera alle sue dimensioni
     const bounds = new THREE.Box3().setFromObject(modello);
     if (!bounds.isEmpty()) {{
       const size = new THREE.Vector3();
@@ -1387,20 +1457,17 @@ def _costruisci_html_threejs(titolo: str, codice_modello_js: str) -> str:
       modello.position.x -= center.x;
       modello.position.z -= center.z;
       modello.position.y -= bounds.min.y;
-
       const maxDim = Math.max(size.x, size.y, size.z, 1);
       const dist = maxDim * 2.1;
       camera.position.set(dist * 0.85, maxDim * 0.9, dist);
       controls.target.set(0, size.y * 0.5, 0);
       controls.update();
     }}
-
     window.addEventListener("resize", () => {{
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     }});
-
     (function animate() {{
       requestAnimationFrame(animate);
       controls.update();
@@ -1421,20 +1488,8 @@ def genera_3d_threejs(descrizione: str) -> str:
         "- Scrivi SOLO il codice JavaScript che crea le mesh e le aggiunge a `modello.add(...)`.\n"
         "- Usa SOLO le primitive che servono davvero all'oggetto (non usarle tutte per forza).\n"
         "- Non mettere tutte le forme in (0,0,0): calcola sempre `position.y` in modo che i pezzi si appoggino uno sull'altro (asse Y verso l'alto, terra a y=0).\n"
-        "- Usa colori realistici e sobri (niente rosso/verde/giallo neon tutti insieme).\n"
-        "- Non scrivere HTML, scene, camera, renderer, luci, OrbitControls o animate.\n\n"
-        "ESEMPIO DI COME IMPILARE BENE I PEZZI (semaforo):\n"
-        "const matBase = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.3 });\n"
-        "const matLuce = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.3, emissive: 0x115522 });\n"
-        "const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 3, 16), matBase);\n"
-        "palo.position.y = 1.5;\n"
-        "modello.add(palo);\n"
-        "const cassa = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 0.4), matBase);\n"
-        "cassa.position.y = 3.7;\n"
-        "modello.add(cassa);\n"
-        "const lente = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), matLuce);\n"
-        "lente.position.set(0, 3.7, 0.2);\n"
-        "modello.add(lente);\n"
+        "- Usa colori realistici e sobri.\n"
+        "- Non scrivere HTML, scene, camera, renderer, luci, OrbitControls o animate.\n"
     )
     risposta = client.chat.completions.create(
         model=MODELLO_TESTO,
@@ -1549,6 +1604,26 @@ def _esegui_scrittura_con_invio_opzionale(testo_da_scrivere: str) -> str:
 def router_rapido(richiesta: str) -> str | None:
     originale = richiesta.strip()
     testo = originale.lower()
+
+    match_spotify_1 = re.search(
+        r"spotify.*?(?:riproduci|metti|cerca|suona|ascolta|fai\s+partire)\s+(.+)$",
+        originale,
+        re.IGNORECASE,
+    )
+    match_spotify_2 = re.search(
+        r"(?:riproduci|metti|suona|fai\s+partire)\s+(.+?)\s+su\s+spotify\b",
+        originale,
+        re.IGNORECASE,
+    )
+    if match_spotify_1:
+        brano = re.sub(r"\s+su\s+spotify\b.*$", "", match_spotify_1.group(1), flags=re.IGNORECASE).strip(" .!?")
+        if brano:
+            return riproduci_su_spotify(brano)
+    if match_spotify_2:
+        brano = match_spotify_2.group(1).strip(" .!?")
+        if brano:
+            return riproduci_su_spotify(brano)
+
     match_stl = re.search(
         r"(?:crea|genera|esporta|fai|disegna)\s+(?:un\s+)?(?:file\s+)?(?:stl|openscad)\s+(?:di|per|con|di\s+un|di\s+una)?\s*(.+)$",
         originale,
@@ -1754,8 +1829,20 @@ tools = [
     {
         "type": "function",
         "function": {
+            "name": "riproduci_su_spotify",
+            "description": "Apre Spotify, cerca un brano o artista nella barra di ricerca, fa uno screenshot per trovare il risultato e avvia la riproduzione.",
+            "parameters": {
+                "type": "object",
+                "properties": {"brano": {"type": "string"}},
+                "required": ["brano"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "guarda_schermo",
-            "description": "Cattura uno screenshot per rispondere a domande su ciò che è visibile.",
+            "description": "Cattura uno screenshot aggiornato per vedere cosa è visibile sullo schermo.",
             "parameters": {
                 "type": "object",
                 "properties": {"domanda": {"type": "string"}},
@@ -1767,14 +1854,27 @@ tools = [
         "type": "function",
         "function": {
             "name": "clicca_elemento",
-            "description": "Clicca su un elemento visibile sullo schermo.",
+            "description": "Clicca su un elemento visibile sullo schermo (usa forza_screenshot=true per icone o pulsanti play).",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "descrizione": {"type": "string"},
-                    "doppio_clic": {"type": "boolean"}
+                    "doppio_clic": {"type": "boolean"},
+                    "forza_screenshot": {"type": "boolean"}
                 },
                 "required": ["descrizione"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "attendi",
+            "description": "Aspetta un certo numero di secondi (utile dopo aver aperto un'app o cercato un contenuto, prima di fare lo screenshot).",
+            "parameters": {
+                "type": "object",
+                "properties": {"secondi": {"type": "number"}},
+                "required": ["secondi"]
             }
         }
     },
@@ -1940,8 +2040,10 @@ tools = [
 ]
 
 funzioni_disponibili = {
+    "riproduci_su_spotify": riproduci_su_spotify,
     "guarda_schermo": guarda_schermo,
     "clicca_elemento": clicca_elemento,
+    "attendi": attendi,
     "sposta_finestra": sposta_finestra,
     "trascina_elemento": trascina_elemento,
     "stacca_scheda_chrome": stacca_scheda_chrome,
@@ -1957,7 +2059,7 @@ funzioni_disponibili = {
 }
 
 
-# --- 3. MOTORE DI ESECUZIONE UNIFICATO ---
+# --- 3. MOTORE DI ESECUZIONE UNIFICATO (MULTI-STEP) ---
 def formato_scorciatoie() -> str:
     return "\n".join(
         f"- {app.upper()}: " + ", ".join(f"{a} = {'+'.join(t)}" for a, t in com.items())
@@ -1972,7 +2074,9 @@ def costruisci_prompt_sistema() -> str:
     return (
         f"Sei Nitro, assistente personale ultra-rapido e naturale (in esecuzione su {os_nome}). "
         "AGISCI SUBITO usando gli strumenti senza chiedere conferme. "
-        "Se l'utente chiede più azioni nella stessa frase (es. spostare due finestre diverse), chiama TUTTI gli strumenti necessari in sequenza. "
+        "Puoi eseguire PIÙ PASSAGGI in sequenza finché l'obiettivo dell'utente non è completato: "
+        "per esempio aprire un'app -> attendi(2) -> cercare -> attendi(1.5) -> guarda_schermo o clicca_elemento(forza_screenshot=true). "
+        "Per riprodurre una canzone o un artista su Spotify usa direttamente 'riproduci_su_spotify'. "
         "Per aprire programmi o sezioni delle Impostazioni di sistema, usa 'apri_applicazione'. "
         "Per spostare, affiancare, massimizzare o minimizzare finestre usa 'sposta_finestra'. "
         "Per spostare appuntamenti sul calendario trascinandoli usa 'trascina_elemento'. "
@@ -1993,54 +2097,73 @@ messaggi = [{"role": "system", "content": costruisci_prompt_sistema()}]
 lock_messaggi = threading.Lock()
 
 
-def elabora_richiesta(richiesta: str) -> str:
+def elabora_richiesta(richiesta: str, max_passaggi: int = 6) -> str:
     t0 = time.perf_counter()
     risultato_rapido = router_rapido(richiesta)
     if risultato_rapido:
         dt = int((time.perf_counter() - t0) * 1000)
         print(f"[FAST {dt}ms] {risultato_rapido}")
         return risultato_rapido
+
     with lock_messaggi:
         messaggi[0]["content"] = costruisci_prompt_sistema()
         messaggi.append({"role": "user", "content": richiesta})
-        snapshot_messaggi = list(messaggi)
-    t_llm = time.perf_counter()
-    risposta = client.chat.completions.create(
-        model=MODELLO_TESTO,
-        temperature=0.0,
-        messages=snapshot_messaggi,
-        tools=tools
-    )
-    ms_llm = int((time.perf_counter() - t_llm) * 1000)
-    messaggio_ia = risposta.choices[0].message
-    with lock_messaggi:
-        messaggi.append(messaggio_ia)
-    if messaggio_ia.tool_calls:
-        esiti = []
-        for tool_call in messaggio_ia.tool_calls:
-            nome_fn = tool_call.function.name
-            argomenti = json.loads(tool_call.function.arguments)
+
+    esiti_totali: list[str] = []
+    for passo in range(max_passaggi):
+        with lock_messaggi:
+            snapshot_messaggi = list(messaggi)
+        t_llm = time.perf_counter()
+        risposta = client.chat.completions.create(
+            model=MODELLO_TESTO,
+            temperature=0.0,
+            messages=snapshot_messaggi,
+            tools=tools
+        )
+        ms_llm = int((time.perf_counter() - t_llm) * 1000)
+        messaggio_ia = risposta.choices[0].message
+        with lock_messaggi:
+            messaggi.append(messaggio_ia)
+
+        if messaggio_ia.tool_calls:
+            for tool_call in messaggio_ia.tool_calls:
+                nome_fn = tool_call.function.name
+                try:
+                    argomenti = json.loads(tool_call.function.arguments or "{}")
+                except Exception:
+                    argomenti = {}
+                if nome_fn not in funzioni_disponibili:
+                    risultato = f"Strumento '{nome_fn}' non disponibile."
+                else:
+                    risultato = funzioni_disponibili[nome_fn](**argomenti)
+                print(f"[STEP {passo + 1} | LLM {ms_llm}ms] {nome_fn}({argomenti}) -> {risultato}")
+                esiti_totali.append(str(risultato))
+                with lock_messaggi:
+                    messaggi.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": str(risultato)
+                    })
+            continue
+
+        fallback = estrai_tool_call_testo(messaggio_ia.content or "")
+        if fallback:
+            nome_fn, argomenti = fallback
             risultato = funzioni_disponibili[nome_fn](**argomenti)
+            print(f"[STEP {passo + 1} FALLBACK | LLM {ms_llm}ms] {nome_fn} -> {risultato}")
+            esiti_totali.append(str(risultato))
             with lock_messaggi:
-                messaggi.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": str(risultato)
-                })
-            esiti.append(str(risultato))
+                messaggi.append({"role": "user", "content": f"Risultato strumento {nome_fn}: {risultato}. Prosegui se mancano altri passaggi, altrimenti rispondi brevemente."})
+            continue
+
+        testo_finale = (messaggio_ia.content or "").strip()
         dt = int((time.perf_counter() - t0) * 1000)
-        print(f"[Tot: {dt}ms | LLM: {ms_llm}ms] " + " | ".join(esiti))
-        return " ".join(esiti)
-    fallback = estrai_tool_call_testo(messaggio_ia.content or "")
-    if fallback:
-        nome_fn, argomenti = fallback
-        risultato = funzioni_disponibili[nome_fn](**argomenti)
-        dt = int((time.perf_counter() - t0) * 1000)
-        print(f"[Tot: {dt}ms | LLM: {ms_llm}ms] {risultato}")
-        return str(risultato)
+        print(f"[Tot: {dt}ms | Passaggi: {passo + 1}] {testo_finale}")
+        return testo_finale or (" ".join(esiti_totali) if esiti_totali else "Fatto.")
+
     dt = int((time.perf_counter() - t0) * 1000)
-    print(f"[Tot: {dt}ms | LLM: {ms_llm}ms] {messaggio_ia.content}")
-    return messaggio_ia.content or "Fatto."
+    print(f"[Tot: {dt}ms | Max passaggi raggiunti]")
+    return esiti_totali[-1] if esiti_totali else "Fatto."
 
 
 # --- MONITOR CPU E RAM NATIVO (WINDOWS E MACOS) ---
@@ -2117,7 +2240,190 @@ def leggi_prestazioni_pc() -> tuple[int, float, float, int]:
     return cpu_pct, usata_gb, tot_gb, ram_pct
 
 
-# --- 4. INTERFACCIA NITRO CON LOGO FUTURISTICO, ROBOTTINO ANIMATO, CRONOLOGIA E CPU/RAM ---
+# --- RENDERING 3D LEGGERO PER CPU & RAM (SOLO PIL + MATH) ---
+def _colore_carico_rgb(pct: float) -> tuple[int, int, int]:
+    """Interpola fluidamente dal ciano/verde (0%) -> ambra (60%) -> rosso acceso (100%)."""
+    p = max(0.0, min(100.0, float(pct))) / 100.0
+    if p < 0.55:
+        t = p / 0.55
+        r = int(34 + (245 - 34) * t)
+        g = int(211 + (158 - 211) * t)
+        b = int(238 + (11 - 238) * t)
+    else:
+        t = (p - 0.55) / 0.45
+        r = int(245 + (248 - 245) * t)
+        g = int(158 + (60 - 158) * t)
+        b = int(11 + (60 - 11) * t)
+    return (r, g, b)
+
+
+def _proietta_punto_3d(
+    x: float, y: float, z: float,
+    ang_y: float, ang_x: float,
+    cx: float, cy: float, scala: float, dist: float = 5.2
+) -> tuple[float, float, float]:
+    # Rotazione asse Y
+    cos_y, sin_y = math.cos(ang_y), math.sin(ang_y)
+    x1 = x * cos_y + z * sin_y
+    z1 = -x * sin_y + z * cos_y
+    # Rotazione asse X
+    cos_x, sin_x = math.cos(ang_x), math.sin(ang_x)
+    y2 = y * cos_x - z1 * sin_x
+    z2 = y * sin_x + z1 * cos_x
+    # Proiezione prospettica
+    fattore = dist / max(1.0, dist + z2)
+    return cx + x1 * scala * fattore, cy - y2 * scala * fattore, z2
+
+
+def _aggiungi_parallelepipedo(
+    facce: list,
+    x0: float, y0: float, z0: float,
+    x1: float, y1: float, z1: float,
+    colore: tuple[int, int, int],
+    bordo: tuple[int, int, int, int],
+    alpha: int = 235,
+):
+    vertici = [
+        (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+        (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+    ]
+    indici_facce = [
+        ((0, 1, 2, 3), 0.90),  # front
+        ((5, 4, 7, 6), 0.72),  # back
+        ((4, 0, 3, 7), 0.80),  # left
+        ((1, 5, 6, 2), 0.85),  # right
+        ((3, 2, 6, 7), 1.08),  # top
+        ((4, 5, 1, 0), 0.58),  # bottom
+    ]
+    r, g, b = colore
+    for idxs, luce in indici_facce:
+        pts = [vertici[i] for i in idxs]
+        c = (
+            min(255, int(r * luce)),
+            min(255, int(g * luce)),
+            min(255, int(b * luce)),
+            alpha,
+        )
+        facce.append((pts, c, bordo))
+
+
+def renderizza_cpu_ram_3d(
+    larghezza: int, altezza: int,
+    cpu_pct: int, ram_pct: int,
+    angolo: float,
+) -> Image.Image:
+    """Genera un frame RGBA supersampled con modellini 3D rotanti di CPU e RAM."""
+    ss = 2
+    w, h = larghezza * ss, altezza * ss
+    img = Image.new("RGBA", (w, h), (18, 18, 24, 255))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    col_cpu = _colore_carico_rgb(cpu_pct)
+    col_ram = _colore_carico_rgb(ram_pct)
+    ang_y_cpu = angolo
+    ang_y_ram = -angolo * 0.85 + 0.5
+    ang_x = 0.52
+
+    # --- MODELLO 3D CPU (sinistra) ---
+    cx_cpu = w * 0.27
+    cy_cpu = h * 0.50
+    scala_cpu = min(w * 0.145, h * 0.44)
+    facce_cpu: list = []
+
+    # Substrato verde/scuro (PCB)
+    _aggiungi_parallelepipedo(
+        facce_cpu, -0.95, -0.22, -0.95, 0.95, -0.02, 0.95,
+        (26, 56, 48), (*col_cpu, 150), alpha=245
+    )
+    # Pin dorati sotto
+    for px in (-0.72, -0.24, 0.24, 0.72):
+        for pz in (-0.72, -0.24, 0.24, 0.72):
+            if abs(px) < 0.3 and abs(pz) < 0.3:
+                continue
+            _aggiungi_parallelepipedo(
+                facce_cpu, px - 0.05, -0.34, pz - 0.05, px + 0.05, -0.22, pz + 0.05,
+                (212, 175, 55), (255, 220, 120, 140), alpha=240
+            )
+    # IHS (heat spreader) colorato in base al carico CPU
+    _aggiungi_parallelepipedo(
+        facce_cpu, -0.68, -0.02, -0.68, 0.68, 0.22, 0.68,
+        col_cpu, (255, 255, 255, 110), alpha=240
+    )
+    # Nucleo centrale luminoso
+    _aggiungi_parallelepipedo(
+        facce_cpu, -0.32, 0.22, -0.32, 0.32, 0.32, 0.32,
+        (
+            min(255, col_cpu[0] + 55),
+            min(255, col_cpu[1] + 55),
+            min(255, col_cpu[2] + 55),
+        ),
+        (255, 255, 255, 210), alpha=250
+    )
+
+    # Disegna con painter's algorithm (dalla faccia più lontana alla più vicina)
+    proiettate_cpu = []
+    for pts, fill_c, bordo_c in facce_cpu:
+        p2d = [_proietta_punto_3d(x, y, z, ang_y_cpu, ang_x, cx_cpu, cy_cpu, scala_cpu) for (x, y, z) in pts]
+        z_media = sum(p[2] for p in p2d) / 4.0
+        proiettate_cpu.append((z_media, [(p[0], p[1]) for p in p2d], fill_c, bordo_c))
+    proiettate_cpu.sort(key=lambda item: item[0], reverse=True)
+    for _, poly, fill_c, bordo_c in proiettate_cpu:
+        draw.polygon(poly, fill=fill_c, outline=bordo_c)
+
+    # --- MODELLO 3D RAM (destra, due banchi DIMM) ---
+    cx_ram = w * 0.73
+    cy_ram = h * 0.50
+    scala_ram = min(w * 0.14, h * 0.43)
+    facce_ram: list = []
+
+    for z_off in (-0.34, 0.34):
+        # PCB banco RAM
+        _aggiungi_parallelepipedo(
+            facce_ram, -1.02, -0.40, z_off - 0.08, 1.02, 0.44, z_off + 0.08,
+            (28, 34, 48), (*col_ram, 150), alpha=245
+        )
+        # Contatti dorati in basso
+        _aggiungi_parallelepipedo(
+            facce_ram, -0.94, -0.52, z_off - 0.06, 0.94, -0.40, z_off + 0.06,
+            (218, 178, 56), (255, 224, 128, 130), alpha=240
+        )
+        # Barra superiore RGB colorata in base all'utilizzo RAM
+        _aggiungi_parallelepipedo(
+            facce_ram, -0.98, 0.44, z_off - 0.10, 0.98, 0.56, z_off + 0.10,
+            (
+                min(255, col_ram[0] + 40),
+                min(255, col_ram[1] + 40),
+                min(255, col_ram[2] + 40),
+            ),
+            (255, 255, 255, 190), alpha=250
+        )
+        # 4 chip di memoria frontali/posteriori proporzionati al carico
+        for idx, cx_chip in enumerate((-0.66, -0.22, 0.22, 0.66)):
+            soglia = (idx + 1) * 22
+            c_chip = col_ram if ram_pct >= soglia - 15 else (48, 56, 72)
+            _aggiungi_parallelepipedo(
+                facce_ram,
+                cx_chip - 0.15, -0.22, z_off - 0.11,
+                cx_chip + 0.15, 0.24, z_off + 0.11,
+                c_chip, (255, 255, 255, 80), alpha=240
+            )
+
+    proiettate_ram = []
+    for pts, fill_c, bordo_c in facce_ram:
+        p2d = [_proietta_punto_3d(x, y, z, ang_y_ram, ang_x, cx_ram, cy_ram, scala_ram) for (x, y, z) in pts]
+        z_media = sum(p[2] for p in p2d) / 4.0
+        proiettate_ram.append((z_media, [(p[0], p[1]) for p in p2d], fill_c, bordo_c))
+    proiettate_ram.sort(key=lambda item: item[0], reverse=True)
+    for _, poly, fill_c, bordo_c in proiettate_ram:
+        draw.polygon(poly, fill=fill_c, outline=bordo_c)
+
+    # Divisore verticale sottile
+    draw.line([(w // 2, int(h * 0.14)), (w // 2, int(h * 0.86))], fill=(45, 45, 58, 220), width=ss)
+
+    return img.resize((larghezza, altezza), Image.Resampling.LANCZOS)
+
+
+# --- 4. INTERFACCIA NITRO TRASCINABILE OVUNQUE CON PANNELLO STATS (GRAFICI + 3D) ---
 class NitroOverlay:
     COLORI_STATO = {
         "idle": "#38bdf8",        # Ciano calmo (in attesa)
@@ -2135,59 +2441,80 @@ class NitroOverlay:
         self.root.attributes("-alpha", 0.94)
         self.root.configure(bg="#09090b")
         self.larghezza = 580
+        self._compatta = False
         schermo_w = self.root.winfo_screenwidth()
         pos_x = int((schermo_w - self.larghezza) / 2)
         self.root.geometry(f"{self.larghezza}x140+{pos_x}+28")
-        self._offset_x = 0
-        self._offset_y = 0
+        self._drag_start_x = 0
+        self._drag_start_y = 0
+        self._win_start_x = 0
+        self._win_start_y = 0
         self._attivo = True
         self._stato_visivo = "idle"
         self._angolo = 0.0
         self._fase = 0.0
+        self._angolo_3d = 0.0
         self._in_ascolto_comando = False
         self._soglia_mic = 450.0
         self._logo_tk = None
         self._robot_tk = None
+        self._img_3d_tk = None
         self._cronologia: list[str] = list(memoria_utente.get("cronologia", []))[-10:]
+
+        # Stato monitor CPU/RAM e tendina interattiva
+        self._storia_cpu: deque[int] = deque([0] * 60, maxlen=60)
+        self._storia_ram: deque[int] = deque([0] * 60, maxlen=60)
+        self._cpu_attuale = 0
+        self._ram_attuale = 0
+        self._ram_usata_gb = 0.0
+        self._ram_tot_gb = 0.0
+        self._stats_aperto = False
+        self._stats_bloccato = False
+        self._stats_modo = "entrambi"  # "entrambi", "grafici", "3d"
+        self._job_chiusura_hover: str | None = None
+
         container = tk.Frame(
             self.root, bg="#111115", padx=12, pady=10,
             highlightthickness=1, highlightbackground="#27272a"
         )
         container.pack(fill="both", expand=True)
+
         top = tk.Frame(container, bg="#111115")
         top.pack(fill="x")
+
         self.lbl_logo = tk.Label(
             top, width=54, height=54, bg="#111115",
-            bd=0, highlightthickness=0, cursor="fleur"
+            bd=0, highlightthickness=0
         )
         self.lbl_logo.pack(side="left", padx=(0, 12))
-        self.lbl_logo.bind("<Button-1>", self._inizio_spostamento)
-        self.lbl_logo.bind("<B1-Motion>", self._sposta)
+
         centro = tk.Frame(top, bg="#111115")
         centro.pack(side="left", fill="both", expand=True)
+
         riga_titolo = tk.Frame(centro, bg="#111115")
         riga_titolo.pack(fill="x")
+
         lbl_nome = tk.Label(
             riga_titolo, text="NITRO", fg="#f4f4f5", bg="#111115",
-            font=(FONT_UI, 10, "bold"), cursor="fleur"
+            font=(FONT_UI, 10, "bold")
         )
         lbl_nome.pack(side="left")
-        lbl_nome.bind("<Button-1>", self._inizio_spostamento)
-        lbl_nome.bind("<B1-Motion>", self._sposta)
+
         self.lbl_robot = tk.Label(
             riga_titolo, width=26, height=26, bg="#111115",
-            bd=0, highlightthickness=0, cursor="fleur"
+            bd=0, highlightthickness=0
         )
         self.lbl_robot.pack(side="left", padx=(6, 2))
-        self.lbl_robot.bind("<Button-1>", self._inizio_spostamento)
-        self.lbl_robot.bind("<B1-Motion>", self._sposta)
+
         self.lbl_badge = tk.Label(
             riga_titolo, text="  •  In attesa ('Nitro')",
             fg="#38bdf8", bg="#111115", font=(FONT_UI, 8)
         )
         self.lbl_badge.pack(side="left")
+
         riga_input = tk.Frame(centro, bg="#111115")
         riga_input.pack(fill="x", pady=(4, 0))
+
         self.entry = tk.Entry(
             riga_input, bg="#1e1e24", fg="#f4f4f5", insertbackground="#38bdf8",
             relief="flat", font=(FONT_UI, 10), highlightthickness=1,
@@ -2196,6 +2523,7 @@ class NitroOverlay:
         self.entry.pack(side="left", fill="x", expand=True, ipady=4)
         self.entry.bind("<Return>", self._invia_da_input)
         self.entry.bind("<Escape>", lambda e: self.chiudi())
+
         self.btn_cronologia = tk.Button(
             riga_input, text="▾", command=self._apri_menu_cronologia,
             bg="#1e1e24", fg="#a1a1aa", activebackground="#27272a",
@@ -2203,6 +2531,7 @@ class NitroOverlay:
             font=(FONT_UI, 10, "bold"), padx=7, pady=3, cursor="hand2"
         )
         self.btn_cronologia.pack(side="left", padx=(4, 0))
+
         self.btn_mic = tk.Button(
             riga_input, text="MIC", command=self._attiva_ascolto_manuale,
             bg="#1e293b", fg="#38bdf8", activebackground="#0284c7",
@@ -2210,44 +2539,345 @@ class NitroOverlay:
             font=(FONT_UI, 8, "bold"), padx=9, pady=5, cursor="hand2"
         )
         self.btn_mic.pack(side="left", padx=(6, 0))
+
+        frame_controlli = tk.Frame(top, bg="#111115")
+        frame_controlli.pack(side="right", anchor="n")
+
+        self.btn_compatta = tk.Button(
+            frame_controlli, text="–", command=self._toggle_compatta,
+            bg="#111115", fg="#a1a1aa",
+            activebackground="#27272a", activeforeground="white",
+            relief="flat", bd=0, font=(FONT_UI, 12, "bold"), width=2, cursor="hand2"
+        )
+        self.btn_compatta.pack(side="left")
+
         btn_chiudi = tk.Button(
-            top, text="×", command=self.chiudi, bg="#111115", fg="#71717a",
+            frame_controlli, text="×", command=self.chiudi, bg="#111115", fg="#71717a",
             activebackground="#ef4444", activeforeground="white",
             relief="flat", bd=0, font=(FONT_UI, 13, "bold"), width=2, cursor="hand2"
         )
-        btn_chiudi.pack(side="right", anchor="n")
+        btn_chiudi.pack(side="left")
+
         self.lbl_risposta = tk.Label(
             container,
-            text='Di\' "Nitro" o scrivi qui sotto.',
+            text='Di\' "Nitro" o scrivi qui sotto. Passa o clicca su CPU/RAM per i dettagli.',
             fg="#d4d4d8", bg="#111115", anchor="w", justify="left",
             wraplength=self.larghezza - 32, font=(FONT_UI, 9)
         )
         self.lbl_risposta.pack(fill="x", pady=(8, 0))
+
+        # --- RIGA CPU/RAM CLICCABILE E CON HOVER ---
+        self.frame_stats_bar = tk.Frame(container, bg="#111115", cursor="hand2")
+        self.frame_stats_bar.pack(fill="x", pady=(6, 0))
+
         self.lbl_stats = tk.Label(
-            container,
-            text="CPU: --%   •   RAM: -- / -- GB (--%)",
-            fg="#71717a", bg="#111115", anchor="w",
-            font=(FONT_UI, 8)
+            self.frame_stats_bar,
+            text="CPU: --%   •   RAM: -- / -- GB (--%)   ▾",
+            fg="#a1a1aa", bg="#111115", anchor="w",
+            font=(FONT_UI, 8), cursor="hand2"
         )
-        self.lbl_stats.pack(fill="x", pady=(6, 0))
+        self.lbl_stats.pack(side="left", fill="x", expand=True)
+
+        self.lbl_stats_hint = tk.Label(
+            self.frame_stats_bar,
+            text="Passa o clicca per grafici / 3D",
+            fg="#52525b", bg="#111115", font=(FONT_UI, 7), cursor="hand2"
+        )
+        self.lbl_stats_hint.pack(side="right")
+
+        for w_s in (self.frame_stats_bar, self.lbl_stats, self.lbl_stats_hint):
+            w_s.bind("<Enter>", self._on_stats_enter)
+            w_s.bind("<Leave>", self._on_stats_leave)
+            w_s.bind("<Button-1>", self._on_stats_click)
+
+        # --- PANNELLO A TENDINA (NASCOSTO DI DEFAULT) ---
+        self.panel_stats = tk.Frame(
+            container, bg="#121218",
+            highlightthickness=1, highlightbackground="#27272a",
+            padx=8, pady=7
+        )
+        self.panel_stats.bind("<Enter>", self._on_stats_enter)
+        self.panel_stats.bind("<Leave>", self._on_stats_leave)
+
+        header_panel = tk.Frame(self.panel_stats, bg="#121218")
+        header_panel.pack(fill="x", pady=(0, 6))
+
+        self._btn_modi: dict[str, tk.Button] = {}
+        for modo, etichetta in (("entrambi", "Grafici + 3D"), ("grafici", "Solo Grafici"), ("3d", "Solo 3D")):
+            b = tk.Button(
+                header_panel, text=etichetta,
+                command=lambda m=modo: self._imposta_modo_stats(m),
+                bg="#1e293b" if modo == "entrambi" else "#18181f",
+                fg="#38bdf8" if modo == "entrambi" else "#a1a1aa",
+                activebackground="#0284c7", activeforeground="white",
+                relief="flat", bd=0, font=(FONT_UI, 7, "bold"),
+                padx=8, pady=2, cursor="hand2"
+            )
+            b.pack(side="left", padx=(0, 4))
+            b.bind("<Enter>", self._on_stats_enter)
+            self._btn_modi[modo] = b
+
+        self.btn_chiudi_stats = tk.Button(
+            header_panel, text="Chiudi ▴", command=self._chiudi_pannello_stats,
+            bg="#18181f", fg="#a1a1aa", activebackground="#27272a", activeforeground="white",
+            relief="flat", bd=0, font=(FONT_UI, 7, "bold"), padx=7, pady=2, cursor="hand2"
+        )
+        self.btn_chiudi_stats.pack(side="right")
+
+        self.canvas_grafici = tk.Canvas(
+            self.panel_stats, width=self.larghezza - 42, height=76,
+            bg="#0e0e14", highlightthickness=1, highlightbackground="#23232e"
+        )
+        self.canvas_grafici.bind("<Enter>", self._on_stats_enter)
+        self.canvas_grafici.bind("<Leave>", self._on_stats_leave)
+
+        self.lbl_3d_stats = tk.Label(
+            self.panel_stats, bg="#121218", bd=0, highlightthickness=1,
+            highlightbackground="#23232e"
+        )
+        self.lbl_3d_stats.bind("<Enter>", self._on_stats_enter)
+        self.lbl_3d_stats.bind("<Leave>", self._on_stats_leave)
+
+        self.lbl_3d_didascalie = tk.Frame(self.panel_stats, bg="#121218")
+        self.lbl_cpu_3d = tk.Label(
+            self.lbl_3d_didascalie, text="CPU 0%", fg="#38bdf8",
+            bg="#121218", font=(FONT_UI, 8, "bold")
+        )
+        self.lbl_cpu_3d.pack(side="left", expand=True)
+        self.lbl_ram_3d = tk.Label(
+            self.lbl_3d_didascalie, text="RAM 0%", fg="#38bdf8",
+            bg="#121218", font=(FONT_UI, 8, "bold")
+        )
+        self.lbl_ram_3d.pack(side="left", expand=True)
+
+        # Rende trascinabile l'intera barra (esclusi input, pulsanti e riga stats)
+        for widget in (
+            container, top, centro, riga_titolo, frame_controlli,
+            self.lbl_logo, lbl_nome, self.lbl_robot, self.lbl_badge,
+            self.lbl_risposta,
+        ):
+            self._rendi_trascinabile(widget)
+
         self.root.protocol("WM_DELETE_WINDOW", self.chiudi)
         self.root.after(80, self._aggiorna_bounds)
         self.root.after(30, self._anima_logo)
         self.root.after(400, self._aggiorna_stats)
+        self.root.after(80, self._anima_3d_stats)
         if STT_DISPONIBILE:
             threading.Thread(target=self._loop_wake_word, daemon=True).start()
         else:
             self._imposta_stato("error", "Microfono non installato")
 
+    def _rendi_trascinabile(self, widget: tk.Widget):
+        widget.config(cursor="fleur")
+        widget.bind("<ButtonPress-1>", self._inizio_spostamento)
+        widget.bind("<B1-Motion>", self._sposta)
+        widget.bind("<ButtonRelease-1>", lambda _e: self._aggiorna_bounds())
+
+    def _ridimensiona_finestra(self):
+        self.root.update_idletasks()
+        alt = max(76 if self._compatta else 136, self.root.winfo_reqheight())
+        self.root.geometry(f"{self.larghezza}x{min(alt, 520)}")
+        self._aggiorna_bounds()
+
+    def _toggle_compatta(self):
+        self._compatta = not self._compatta
+        if self._compatta:
+            self._stats_aperto = False
+            self._stats_bloccato = False
+            self.panel_stats.pack_forget()
+            self.lbl_risposta.pack_forget()
+            self.frame_stats_bar.pack_forget()
+            self.btn_compatta.config(text="+")
+        else:
+            self.lbl_risposta.pack(fill="x", pady=(8, 0))
+            self.frame_stats_bar.pack(fill="x", pady=(6, 0))
+            self.btn_compatta.config(text="–")
+        self._ridimensiona_finestra()
+
+    # --- GESTIONE TENDINA GRAFICI + 3D ---
+    def _annulla_chiusura_hover(self):
+        if self._job_chiusura_hover is not None:
+            try:
+                self.root.after_cancel(self._job_chiusura_hover)
+            except Exception:
+                pass
+            self._job_chiusura_hover = None
+
+    def _on_stats_enter(self, _event=None):
+        self._annulla_chiusura_hover()
+        if not self._stats_aperto and not self._compatta:
+            self._apri_pannello_stats(bloccato=False)
+
+    def _on_stats_leave(self, _event=None):
+        if not self._stats_aperto or self._stats_bloccato:
+            return
+        self._annulla_chiusura_hover()
+        self._job_chiusura_hover = self.root.after(260, self._verifica_chiusura_hover)
+
+    def _verifica_chiusura_hover(self):
+        self._job_chiusura_hover = None
+        if not self._stats_aperto or self._stats_bloccato:
+            return
+        px = self.root.winfo_pointerx()
+        py = self.root.winfo_pointery()
+        for w in (self.frame_stats_bar, self.panel_stats):
+            try:
+                x1, y1 = w.winfo_rootx(), w.winfo_rooty()
+                x2, y2 = x1 + w.winfo_width(), y1 + w.winfo_height()
+                if x1 <= px <= x2 and y1 <= py <= y2:
+                    return
+            except Exception:
+                pass
+        self._chiudi_pannello_stats()
+
+    def _on_stats_click(self, _event=None):
+        self._annulla_chiusura_hover()
+        if self._compatta:
+            return
+        if not self._stats_aperto:
+            self._apri_pannello_stats(bloccato=True)
+        elif not self._stats_bloccato:
+            self._stats_bloccato = True
+            self.lbl_stats_hint.config(text="Bloccato • clicca per chiudere", fg="#38bdf8")
+        else:
+            self._chiudi_pannello_stats()
+
+    def _apri_pannello_stats(self, bloccato: bool = False):
+        self._stats_aperto = True
+        self._stats_bloccato = bloccato
+        self.lbl_stats_hint.config(
+            text="Bloccato • clicca per chiudere" if bloccato else "Anteprima • clicca per fissare",
+            fg="#38bdf8" if bloccato else "#71717a"
+        )
+        self._aggiorna_layout_contenuto_stats()
+        self.panel_stats.pack(fill="x", pady=(6, 0))
+        self._disegna_grafici()
+        self._aggiorna_frame_3d()
+        self._ridimensiona_finestra()
+
+    def _chiudi_pannello_stats(self):
+        self._annulla_chiusura_hover()
+        self._stats_aperto = False
+        self._stats_bloccato = False
+        self.panel_stats.pack_forget()
+        self.lbl_stats_hint.config(text="Passa o clicca per grafici / 3D", fg="#52525b")
+        self._aggiorna_testo_stats()
+        self._ridimensiona_finestra()
+
+    def _imposta_modo_stats(self, modo: str):
+        self._stats_modo = modo
+        for m, b in self._btn_modi.items():
+            attivo = (m == modo)
+            b.config(
+                bg="#1e293b" if attivo else "#18181f",
+                fg="#38bdf8" if attivo else "#a1a1aa",
+            )
+        if self._stats_aperto:
+            self._aggiorna_layout_contenuto_stats()
+            self._disegna_grafici()
+            self._aggiorna_frame_3d()
+            self._ridimensiona_finestra()
+
+    def _aggiorna_layout_contenuto_stats(self):
+        self.canvas_grafici.pack_forget()
+        self.lbl_3d_stats.pack_forget()
+        self.lbl_3d_didascalie.pack_forget()
+        if self._stats_modo in ("entrambi", "grafici"):
+            self.canvas_grafici.pack(fill="x", pady=(0, 6 if self._stats_modo == "entrambi" else 0))
+        if self._stats_modo in ("entrambi", "3d"):
+            self.lbl_3d_stats.pack(fill="x")
+            self.lbl_3d_didascalie.pack(fill="x", pady=(4, 0))
+
+    @staticmethod
+    def _rgb_to_hex(rgb: tuple[int, int, int]) -> str:
+        return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+
+    def _disegna_grafici(self):
+        if not self._stats_aperto or self._stats_modo not in ("entrambi", "grafici"):
+            return
+        c = self.canvas_grafici
+        c.delete("all")
+        w = max(200, int(c.winfo_width()) if c.winfo_width() > 20 else self.larghezza - 42)
+        h = 76
+        pad_top, pad_bot = 16, 8
+        plot_h = h - pad_top - pad_bot
+        gap = 12
+        half_w = (w - gap) / 2.0
+
+        def _grafico_singolo(x_offset: float, dati: deque[int], titolo: str, val_pct: int):
+            col = self._rgb_to_hex(_colore_carico_rgb(val_pct))
+            # Griglia leggera
+            for frac in (0.0, 0.5, 1.0):
+                y = pad_top + plot_h * frac
+                c.create_line(x_offset + 2, y, x_offset + half_w - 2, y, fill="#1f202c", width=1)
+            c.create_text(
+                x_offset + 4, 8, text=f"{titolo}  {val_pct}%",
+                anchor="w", fill=col, font=(FONT_UI, 7, "bold")
+            )
+            lista = list(dati)
+            n = len(lista)
+            if n < 2:
+                return
+            step = (half_w - 6) / max(1, n - 1)
+            pts: list[float] = []
+            for i, v in enumerate(lista):
+                px = x_offset + 3 + i * step
+                py = pad_top + plot_h * (1.0 - max(0, min(100, v)) / 100.0)
+                pts.extend([px, py])
+            poly = [x_offset + 3, pad_top + plot_h] + pts + [x_offset + 3 + (n - 1) * step, pad_top + plot_h]
+            c.create_polygon(poly, fill="#1a1f2e", outline="")
+            c.create_line(pts, fill=col, width=2, smooth=True)
+
+        _grafico_singolo(0, self._storia_cpu, "CPU (60s)", self._cpu_attuale)
+        _grafico_singolo(half_w + gap, self._storia_ram, "RAM (60s)", self._ram_attuale)
+
+    def _aggiorna_frame_3d(self):
+        if not self._stats_aperto or self._stats_modo not in ("entrambi", "3d"):
+            return
+        w_img = self.larghezza - 46
+        h_img = 128 if self._stats_modo == "entrambi" else 168
+        img_3d = renderizza_cpu_ram_3d(w_img, h_img, self._cpu_attuale, self._ram_attuale, self._angolo_3d)
+        self._img_3d_tk = ImageTk.PhotoImage(img_3d)
+        self.lbl_3d_stats.config(image=self._img_3d_tk)
+        self.lbl_cpu_3d.config(
+            text=f"CPU  {self._cpu_attuale}%",
+            fg=self._rgb_to_hex(_colore_carico_rgb(self._cpu_attuale))
+        )
+        self.lbl_ram_3d.config(
+            text=f"RAM  {self._ram_attuale}%  ({self._ram_usata_gb:.1f}/{self._ram_tot_gb:.1f} GB)",
+            fg=self._rgb_to_hex(_colore_carico_rgb(self._ram_attuale))
+        )
+
+    def _anima_3d_stats(self):
+        if not self._attivo:
+            return
+        if self._stats_aperto and self._stats_modo in ("entrambi", "3d"):
+            self._angolo_3d = (self._angolo_3d + 0.065) % (math.pi * 2)
+            self._aggiorna_frame_3d()
+        self.root.after(45, self._anima_3d_stats)
+
+    def _aggiorna_testo_stats(self):
+        freccia = "▴" if self._stats_aperto else "▾"
+        col_cpu = "#f87171" if self._cpu_attuale >= 85 else ("#f59e0b" if self._cpu_attuale >= 60 else "#a1a1aa")
+        self.lbl_stats.config(
+            text=f"CPU: {self._cpu_attuale}%   •   RAM: {self._ram_usata_gb:.1f} / {self._ram_tot_gb:.1f} GB ({self._ram_attuale}%)   {freccia}",
+            fg=col_cpu
+        )
+
     def _aggiorna_stats(self):
         if not self._attivo:
             return
         cpu, ram_u, ram_t, ram_p = leggi_prestazioni_pc()
-        col_cpu = "#f87171" if cpu >= 85 else ("#f59e0b" if cpu >= 60 else "#71717a")
-        self.lbl_stats.config(
-            text=f"CPU: {cpu}%   •   RAM: {ram_u:.1f} / {ram_t:.1f} GB ({ram_p}%)",
-            fg=col_cpu
-        )
+        self._cpu_attuale = cpu
+        self._ram_attuale = ram_p
+        self._ram_usata_gb = ram_u
+        self._ram_tot_gb = ram_t
+        self._storia_cpu.append(cpu)
+        self._storia_ram.append(ram_p)
+        self._aggiorna_testo_stats()
+        if self._stats_aperto:
+            self._disegna_grafici()
         self.root.after(1000, self._aggiorna_stats)
 
     def _salva_in_cronologia(self, richiesta: str):
@@ -2302,14 +2932,17 @@ class NitroOverlay:
             pass
 
     def _inizio_spostamento(self, event):
-        self._offset_x = event.x
-        self._offset_y = event.y
+        self._drag_start_x = event.x_root
+        self._drag_start_y = event.y_root
+        self._win_start_x = self.root.winfo_x()
+        self._win_start_y = self.root.winfo_y()
 
     def _sposta(self, event):
-        x = self.root.winfo_x() + event.x - self._offset_x
-        y = self.root.winfo_y() + event.y - self._offset_y
+        dx = event.x_root - self._drag_start_x
+        dy = event.y_root - self._drag_start_y
+        x = self._win_start_x + dx
+        y = self._win_start_y + dy
         self.root.geometry(f"+{x}+{y}")
-        self._aggiorna_bounds()
 
     def _imposta_stato(self, stato: str, badge: str, messaggio: str | None = None):
         def _ui():
@@ -2318,10 +2951,10 @@ class NitroOverlay:
             self.lbl_badge.config(text=f"  •  {badge}", fg=colore)
             if messaggio is not None:
                 self.lbl_risposta.config(text=messaggio, fg="#f4f4f5" if stato != "error" else "#fca5a5")
-            self.root.update_idletasks()
-            alt = max(136, 114 + self.lbl_risposta.winfo_reqheight())
-            self.root.geometry(f"{self.larghezza}x{min(alt, 250)}")
-            self._aggiorna_bounds()
+            if not self._compatta:
+                self._ridimensiona_finestra()
+            else:
+                self._aggiorna_bounds()
         self.root.after(0, _ui)
 
     @staticmethod
